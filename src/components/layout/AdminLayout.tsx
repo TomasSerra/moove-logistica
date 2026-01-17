@@ -6,9 +6,10 @@ import { ROUTES } from '@/config/constants'
 import { Toaster } from 'sonner'
 
 export function AdminLayout() {
-  const { user, loading, isAdmin } = useAuth()
+  const { user, userData, loading, isAdmin } = useAuth()
 
-  if (loading) {
+  // Show loader while auth is loading OR while userData is being fetched for a logged-in user
+  if (loading || (user && userData === null)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-moove-background">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
