@@ -1,243 +1,198 @@
-import { Link, useNavigate } from 'react-router-dom'
-import {
-  Users,
-  AlertTriangle,
-  CheckCircle,
-  XCircle,
-  Plus,
-} from 'lucide-react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { ArrowRight, ChevronRight, Plus, UserPlus, UsersRound } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Truck } from '@/components/brand/Truck'
+import { CarrierStatusBadge } from '@/components/common/CarrierStatusBadge'
+import { IconTile } from '@/components/common/IconTile'
+import { LoadError } from '@/components/common/LoadError'
+import { PageHeader } from '@/components/common/PageHeader'
+import { PersonAvatar } from '@/components/common/PersonAvatar'
+import { ListSkeleton, Skeleton } from '@/components/common/Skeleton'
+import { StateMessage } from '@/components/common/StateMessage'
+import { ExpirationBadge } from '@/components/common/ExpirationBadge'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
+import { Card, CardHeader, CardTitle } from '@/components/ui/card'
+import { ROUTES } from '@/config/constants'
+import { DOCUMENT_ICONS } from '@/config/documents'
+import { EXPIRATION_STATUS } from '@/config/status'
+import { useAuth } from '@/hooks/useAuth'
 import { useTransportistas } from '@/hooks/useTransportistas'
 import { useExpirations } from '@/hooks/useVencimientos'
-import { ROUTES } from '@/config/constants'
-import { formatDate } from '@/lib/date-utils'
-import { getTransportistaStatus, getTransportistaStatusLabel, getTransportistaStatusVariant } from '@/lib/utils'
-import { Loader2 } from 'lucide-react'
+import { describeDaysRemaining, type ExpirationStatus } from '@/lib/date-utils'
+import { expirationLink } from '@/lib/links'
+import { getTransportistaStatus, getTransportistaStatusLabel } from '@/lib/utils'
+
+const SUMMARY: ExpirationStatus[] = ['expired', 'critical', 'warning', 'valid']
+const MAX_ROWS = 5
+
+const rowLink =
+  'flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-accent/60 focus-visible:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-6'
 
 export function DashboardPage() {
-  const navigate = useNavigate()
-  const { data: transportistas, isLoading: loadingTransportistas } = useTransportistas()
-  const { expirations, stats, isLoading: loadingExpirations } = useExpirations()
+  const { userData } = useAuth()
+  const { data: transportistas } = useTransportistas()
+  const { expirations, stats, isLoading, isError, refetch } = useExpirations()
 
-  const isLoading = loadingTransportistas || loadingExpirations
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    )
-  }
-
-  const habilitadosCount = transportistas?.filter((t) => getTransportistaStatus(t) === 'habilitado').length || 0
-  const activosCount = transportistas?.filter((t) => getTransportistaStatus(t) === 'activo').length || 0
-  const inactivosCount = transportistas?.filter((t) => getTransportistaStatus(t) === 'inactivo').length || 0
-
-  const urgentExpirations = expirations.filter(
-    (e) => e.status === 'expired' || e.status === 'critical'
-  )
-
-  const handleCardClick = (filter: string) => {
-    navigate(`${ROUTES.ADMIN_EXPIRATIONS}?filter=${filter}`)
-  }
+  const urgent = expirations.filter(({ status }) => status === 'expired' || status === 'critical')
+  const firstName = userData?.name?.split(' ')[0]
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold">Dashboard</h1>
-          <p className="text-muted-foreground">
-            Resumen general del sistema
-          </p>
-        </div>
-        <Link to={ROUTES.ADMIN_TRANSPORTISTA_NEW}>
-          <Button>
-            <Plus className="mr-2 h-4 w-4" />
-            Nuevo Transportista
-          </Button>
-        </Link>
-      </div>
-
-      {/* Stats cards */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">
-              Transportistas
-            </CardTitle>
-            <Users className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{habilitadosCount}</div>
-            <p className="text-xs text-muted-foreground">
-              habilitados / {activosCount} activos / {inactivosCount} inactivos
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card
-          className="cursor-pointer hover:border-red-400/50 transition-colors"
-          onClick={() => handleCardClick('expired')}
-        >
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Vencidos</CardTitle>
-            <XCircle className="h-4 w-4 text-red-400" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-red-400">
-              {stats.expired}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              documentos vencidos
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card
-          className="cursor-pointer hover:border-yellow-400/50 transition-colors"
-          onClick={() => handleCardClick('warning')}
-        >
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Por Vencer</CardTitle>
-            <AlertTriangle className="h-4 w-4 text-yellow-400" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-yellow-400">
-              {stats.critical + stats.warning}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              requieren atención
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card
-          className="cursor-pointer hover:border-green-400/50 transition-colors"
-          onClick={() => handleCardClick('valid')}
-        >
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Vigentes</CardTitle>
-            <CheckCircle className="h-4 w-4 text-green-400" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-green-400">
-              {stats.valid}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              documentos al día
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Urgent expirations */}
-      {urgentExpirations.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-destructive" />
-              Vencimientos Urgentes
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {urgentExpirations.slice(0, 5).map((e, index) => (
-                <div
-                  key={index}
-                  onClick={() => navigate(`${ROUTES.ADMIN_TRANSPORTISTAS}/${e.transportistaId}`)}
-                  className="flex items-center justify-between border-b border-moove-border pb-3 last:border-0 last:pb-0 cursor-pointer hover:bg-moove-surface/50 -mx-2 px-2 py-2 rounded-lg transition-colors"
-                >
-                  <div>
-                    <p className="font-medium hover:text-primary transition-colors">
-                      {e.transportistaName}
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      {e.documentType}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <Badge
-                      variant={e.status === 'expired' ? 'danger' : 'warning'}
-                    >
-                      {e.status === 'expired'
-                        ? `Vencido hace ${Math.abs(e.daysRemaining)} días`
-                        : `${e.daysRemaining} días restantes`}
-                    </Badge>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      {formatDate(e.expirationDate)}
-                    </p>
-                  </div>
-                </div>
-              ))}
-              {urgentExpirations.length > 5 && (
-                <Link
-                  to={`${ROUTES.ADMIN_EXPIRATIONS}?filter=expired`}
-                  className="block text-center text-sm text-primary hover:underline"
-                >
-                  Ver todos los vencimientos ({urgentExpirations.length})
-                </Link>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Recent transportistas */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle>Transportistas Recientes</CardTitle>
-          <Link to={ROUTES.ADMIN_TRANSPORTISTAS}>
-            <Button variant="ghost" size="sm">
-              Ver todos
-            </Button>
+    <div className="space-y-6 sm:space-y-8">
+      <PageHeader title={firstName ? `Hola, ${firstName}` : 'Inicio'} description="Así está la documentación hoy.">
+        <Button asChild>
+          <Link to={ROUTES.ADMIN_TRANSPORTISTA_NEW} viewTransition>
+            <Plus />
+            Nuevo transportista
           </Link>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-4">
-            {transportistas?.slice(0, 5).map((t) => {
-              const status = getTransportistaStatus(t)
+        </Button>
+      </PageHeader>
+
+      {isLoading ? (
+        <DashboardSkeleton />
+      ) : isError || !transportistas ? (
+        <LoadError onRetry={() => void refetch()} />
+      ) : (
+        <>
+          <section aria-label="Documentos por estado" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+            {SUMMARY.map((status, index) => {
+              const { plural, icon, hue } = EXPIRATION_STATUS[status]
               return (
-                <div
-                  key={t.id}
-                  onClick={() => navigate(`${ROUTES.ADMIN_TRANSPORTISTAS}/${t.id}`)}
-                  className="flex items-center justify-between border-b border-moove-border pb-3 last:border-0 last:pb-0 cursor-pointer hover:bg-moove-surface/50 -mx-2 px-2 py-2 rounded-lg transition-colors"
+                <Link
+                  key={status}
+                  to={`${ROUTES.ADMIN_EXPIRATIONS}?filter=${status}`}
+                  viewTransition
+                  style={{ animationDelay: `${index * 50}ms` }}
+                  className="group flex animate-rise items-center gap-3 rounded-3xl sm:gap-4 border border-border/70 bg-card p-3 shadow-soft transition-[box-shadow,transform] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98] sm:p-5"
                 >
-                  <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
-                      {t.photoUrl ? (
-                        <img
-                          src={t.photoUrl}
-                          alt={`${t.firstName} ${t.lastName}`}
-                          className="h-10 w-10 rounded-full object-cover"
-                        />
-                      ) : (
-                        <span className="text-sm font-medium text-primary">
-                          {t.firstName[0]}
-                          {t.lastName[0]}
-                        </span>
-                      )}
-                    </div>
-                    <div>
-                      <p className="font-medium hover:text-primary transition-colors">
-                        {t.firstName} {t.lastName}
-                      </p>
-                      <p className="text-sm text-muted-foreground">
-                        DNI: {t.idDocument.number}
-                      </p>
-                    </div>
-                  </div>
-                  <Badge variant={getTransportistaStatusVariant(status)}>
-                    {getTransportistaStatusLabel(status)}
-                  </Badge>
-                </div>
+                  <IconTile icon={icon} hue={hue} className="max-sm:size-10 max-sm:rounded-xl" />
+                  <span>
+                    <span className="block text-2xl font-bold sm:text-3xl leading-none tabular-nums tracking-tight">
+                      {stats[status]}
+                    </span>
+                    <span className="mt-1 block text-sm text-muted-foreground">{plural}</span>
+                  </span>
+                </Link>
               )
             })}
+          </section>
+
+          <div className="grid items-start gap-6 xl:grid-cols-[3fr_2fr]">
+            <Card className="overflow-hidden">
+              <CardHeader className="flex-row items-center justify-between gap-3 space-y-0 pb-3">
+                <CardTitle>
+                  <h2>Para resolver ahora</h2>
+                </CardTitle>
+                {urgent.length > MAX_ROWS && (
+                  <SeeAll to={ROUTES.ADMIN_EXPIRATIONS} label={`Ver los ${urgent.length}`} />
+                )}
+              </CardHeader>
+              {urgent.length === 0 ? (
+                <StateMessage
+                  illustration={<Truck road className="!w-36 text-brand" />}
+                  title="Todo en regla"
+                  description="Ningún documento venció ni está a punto de vencer."
+                  className="pt-4"
+                />
+              ) : (
+                <ul className="divide-y divide-border/60 pb-2">
+                  {urgent.slice(0, MAX_ROWS).map((item) => (
+                    <li key={`${item.transportistaId}-${item.documentKey}`}>
+                      <Link to={expirationLink(item)} viewTransition className={rowLink}>
+                        <IconTile icon={DOCUMENT_ICONS[item.documentKey]} size="sm" variant="flat" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-semibold leading-snug">{item.documentType}</span>
+                          <span className="block text-sm text-muted-foreground">
+                            {item.transportistaName}
+                            <span className="block sm:inline sm:before:content-['_·_']">
+                              {describeDaysRemaining(item.daysRemaining)}
+                            </span>
+                          </span>
+                        </span>
+                        <ExpirationBadge status={item.status} />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+
+            <Card className="overflow-hidden">
+              <CardHeader className="flex-row items-center justify-between gap-3 space-y-0 pb-3">
+                <CardTitle>
+                  <h2>Transportistas</h2>
+                </CardTitle>
+                {transportistas.length > 0 && <SeeAll to={ROUTES.ADMIN_TRANSPORTISTAS} label="Ver todos" />}
+              </CardHeader>
+              {transportistas.length === 0 ? (
+                <StateMessage
+                  icon={UsersRound}
+                  title="Todavía no hay transportistas"
+                  description="Crea el primero y mándale su link para que cargue la documentación."
+                  className="pt-4"
+                >
+                  <Button asChild variant="secondary">
+                    <Link to={ROUTES.ADMIN_TRANSPORTISTA_NEW} viewTransition>
+                      <UserPlus />
+                      Crear transportista
+                    </Link>
+                  </Button>
+                </StateMessage>
+              ) : (
+                <>
+                  <p className="px-5 pb-3 text-sm text-muted-foreground sm:px-6">
+                    {(['habilitado', 'activo', 'inactivo'] as const)
+                      .map((status) => {
+                        const count = transportistas.filter((t) => getTransportistaStatus(t) === status).length
+                        return `${count} ${getTransportistaStatusLabel(status, count).toLowerCase()}`
+                      })
+                      .join(', ')}
+                  </p>
+                  <ul className="divide-y divide-border/60 border-t border-border/60 pb-2">
+                    {transportistas.slice(0, MAX_ROWS).map((t) => (
+                      <li key={t.id}>
+                        <Link to={`${ROUTES.ADMIN_TRANSPORTISTAS}/${t.id}`} viewTransition className={rowLink}>
+                          <PersonAvatar person={t} className="size-10" />
+                          <span className="min-w-0 flex-1 truncate font-semibold">
+                            {t.firstName} {t.lastName}
+                          </span>
+                          <CarrierStatusBadge transportista={t} />
+                          <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </Card>
           </div>
-        </CardContent>
-      </Card>
+        </>
+      )}
     </div>
+  )
+}
+
+function SeeAll({ to, label }: { to: string; label: string }) {
+  return (
+    <Button asChild variant="ghost" size="sm" className="-my-2 -mr-3 text-brand">
+      <Link to={to} viewTransition>
+        {label}
+        <ArrowRight />
+      </Link>
+    </Button>
+  )
+}
+
+function DashboardSkeleton() {
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        {SUMMARY.map((status) => (
+          <Skeleton key={status} className="h-[4.25rem] rounded-3xl sm:h-[5.5rem]" />
+        ))}
+      </div>
+      <div className="grid gap-6 xl:grid-cols-[3fr_2fr]">
+        <ListSkeleton />
+        <ListSkeleton className="max-xl:hidden" />
+      </div>
+    </>
   )
 }

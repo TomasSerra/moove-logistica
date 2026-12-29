@@ -1,514 +1,300 @@
-import { useState } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
-import { toast } from 'sonner'
-import {
-  ArrowLeft,
-  Copy,
-  Check,
-  FileText,
-  Loader2,
-} from 'lucide-react'
-import { Timestamp } from 'firebase/firestore'
-
+import { useState, type ComponentProps, type ComponentType, type ReactNode } from 'react'
+import { Check, Copy, FileDown, IdCard, LoaderCircle, Phone, UserX } from 'lucide-react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { TransportistaActionsMenu } from '@/components/transportista/TransportistaActionsMenu'
+import { CarrierStatusBadge } from '@/components/common/CarrierStatusBadge'
+import { LoadError } from '@/components/common/LoadError'
+import { BackLink } from '@/components/common/PageHeader'
+import { PersonAvatar } from '@/components/common/PersonAvatar'
+import { PhoneInput } from '@/components/common/PhoneInput'
+import { ListSkeleton, Skeleton } from '@/components/common/Skeleton'
+import { StateMessage } from '@/components/common/StateMessage'
+import { DocumentDialog } from '@/components/documentos/DocumentDialog'
+import { DocumentRow } from '@/components/documentos/DocumentRow'
+import { SaveError, SavedLabel } from '@/components/documentos/FileSlotField'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { DocumentUploader } from '@/components/documentos/DocumentUploader'
-import { MultipleImageUploader } from '@/components/documentos/MultipleImageUploader'
-import { TransportistaActionsMenu } from '@/components/transportista/TransportistaActionsMenu'
-import {
-  useTransportista,
-  useUpdateTransportista,
-} from '@/hooks/useTransportistas'
-import { ROUTES, DOCUMENT_TYPES } from '@/config/constants'
-import { formatDate, getExpirationStatus, getStatusLabel } from '@/lib/date-utils'
-import { generateTransportistaPDF, downloadPDF } from '@/lib/pdf-generator'
-import { getTransportistaStatus, getTransportistaStatusLabel, getTransportistaStatusVariant } from '@/lib/utils'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { ROUTES } from '@/config/constants'
+import { DOCUMENTS, SECTIONS } from '@/config/documents'
+import { useCarrierPdf } from '@/hooks/useCarrierPdf'
+import { useConfiguration } from '@/hooks/useConfiguracion'
+import { useCopyFormLink } from '@/hooks/useCopyFormLink'
+import { useDocumentAutosave, type DocumentAutosave } from '@/hooks/useDocumentAutosave'
+import { useTransportista } from '@/hooks/useTransportistas'
+import { formatDate } from '@/lib/date-utils'
+import { isDocumentComplete, normalizeIdNumber } from '@/lib/documents'
+import { getIdNumberError } from '@/lib/id-number'
+import { getPhoneError } from '@/lib/phone'
+import type { Transportista } from '@/types/transportista'
+
+const TIMESTAMP_FORMAT = "d 'de' MMMM 'de' yyyy, HH:mm"
 
 export function TransportistaDetallePage() {
   const { id } = useParams<{ id: string }>()
-  const navigate = useNavigate()
-  const { data: transportista, isLoading } = useTransportista(id)
-  const updateTransportista = useUpdateTransportista()
+  const { data: transportista, isLoading, isError, refetch } = useTransportista(id)
 
-  const [copiedLink, setCopiedLink] = useState(false)
-  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false)
+  return (
+    <div>
+      <BackLink to={ROUTES.ADMIN_TRANSPORTISTAS} label="Transportistas" />
+      {isLoading ? (
+        <div className="space-y-6">
+          <Skeleton className="h-36 rounded-3xl" />
+          <ListSkeleton rows={4} />
+        </div>
+      ) : transportista ? (
+        <CarrierDetail key={transportista.id} transportista={transportista} />
+      ) : isError ? (
+        <LoadError onRetry={() => void refetch()} />
+      ) : (
+        <StateMessage
+          icon={UserX}
+          hue={4}
+          title="No encontramos este transportista"
+          description="Puede que lo hayan eliminado o que el link esté incompleto."
+        >
+          <Button asChild variant="secondary">
+            <Link to={ROUTES.ADMIN_TRANSPORTISTAS} viewTransition>
+              Ver transportistas
+            </Link>
+          </Button>
+        </StateMessage>
+      )}
+    </div>
+  )
+}
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    )
-  }
+function CarrierDetail({ transportista }: { transportista: Transportista }) {
+  const autosave = useDocumentAutosave(transportista)
+  const { data: config } = useConfiguration()
+  const { copiedLink, copyLink } = useCopyFormLink()
+  const { isGenerating, downloadCarrierPdf } = useCarrierPdf()
 
-  if (!transportista) {
-    return (
-      <div className="text-center py-12">
-        <h2 className="text-xl font-semibold mb-2">Transportista no encontrado</h2>
-        <Button onClick={() => navigate(ROUTES.ADMIN_TRANSPORTISTAS)}>
-          Volver a la lista
-        </Button>
-      </div>
-    )
-  }
+  // In the address, so an expiration links straight to its document and "back" closes it.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const opened = DOCUMENTS.find(({ key }) => key === searchParams.get('doc'))
 
-  const copyLink = async () => {
-    const fullUrl = `${window.location.origin}/form/${transportista.uniqueLink}`
-    await navigator.clipboard.writeText(fullUrl)
-    setCopiedLink(true)
-    toast.success('Link copiado al portapapeles')
-    setTimeout(() => setCopiedLink(false), 2000)
-  }
-
-  const handleDocumentUpload = async (field: string, url: string) => {
-    try {
-      await updateTransportista.mutateAsync({
-        id: transportista.id,
-        data: { [field]: url },
-      })
-      toast.success('Documento actualizado')
-    } catch {
-      toast.error('Error al actualizar el documento')
-    }
-  }
-
-  const handleVehicleImagesUpdate = async (urls: string[]) => {
-    try {
-      await updateTransportista.mutateAsync({
-        id: transportista.id,
-        data: { vehicleImages: { urls } },
-      })
-    } catch {
-      toast.error('Error al actualizar las imágenes')
-    }
-  }
-
-  const handleGeneratePDF = async () => {
-    setIsGeneratingPdf(true)
-    try {
-      const blob = await generateTransportistaPDF(transportista)
-      downloadPDF(blob, `transportista_${transportista.idDocument.number}.pdf`)
-      toast.success('PDF generado exitosamente')
-    } catch (error) {
-      console.error('Error generating PDF:', error)
-      toast.error('Error al generar el PDF')
-    } finally {
-      setIsGeneratingPdf(false)
-    }
-  }
-
-  const getBadgeVariant = (fecha: Timestamp | undefined) => {
-    if (!fecha) return 'secondary'
-    const status = getExpirationStatus(fecha)
-    switch (status) {
-      case 'expired': return 'danger'
-      case 'critical': return 'warning'
-      case 'warning': return 'warning'
-      case 'valid': return 'success'
-      default: return 'secondary'
-    }
-  }
+  const countComplete = (documents: typeof DOCUMENTS) =>
+    documents.filter((definition) => isDocumentComplete(definition, autosave.read)).length
+  const complete = countComplete(DOCUMENTS)
+  const photoUrl = autosave.read('photoUrl') as string | undefined
+  const phone = autosave.read('phone') as string | undefined
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => navigate(ROUTES.ADMIN_TRANSPORTISTAS)}
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-          <div className="flex items-center gap-4">
-            <div className="h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center">
-              {transportista.photoUrl ? (
-                <img
-                  src={transportista.photoUrl}
-                  alt={`${transportista.firstName} ${transportista.lastName}`}
-                  className="h-16 w-16 rounded-full object-cover"
-                />
-              ) : (
-                <span className="text-xl font-bold text-primary">
-                  {transportista.firstName[0]}
-                  {transportista.lastName[0]}
-                </span>
+      <Card className="animate-rise p-5 sm:p-7">
+        <div className="flex items-start gap-4 sm:gap-6">
+          <PersonAvatar person={{ ...transportista, photoUrl }} className="size-16 text-xl sm:size-24 sm:text-3xl" />
+          <div className="min-w-0 flex-1">
+            <h1 className="text-2xl font-bold leading-tight tracking-tight sm:text-3xl">
+              {transportista.firstName} {transportista.lastName}
+            </h1>
+            <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+              <span className="flex items-center gap-1.5 tabular-nums">
+                <IdCard className="size-4" aria-hidden="true" />
+                <span className="sr-only">DNI</span>
+                {autosave.read('idDocument.number') as string}
+              </span>
+              {phone && (
+                <a
+                  href={`tel:+54${phone}`}
+                  className="relative flex items-center gap-1.5 rounded tabular-nums underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Phone className="size-4" aria-hidden="true" />
+                  +54 {phone}
+                </a>
               )}
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold">
-                {transportista.firstName} {transportista.lastName}
-              </h1>
-              <p className="text-muted-foreground">DNI: {transportista.idDocument.number}</p>
-              {transportista.phone && (
-                <p className="text-muted-foreground">Tel: +54 {transportista.phone}</p>
-              )}
+            </p>
+            <div className="mt-3">
+              <CarrierStatusBadge transportista={transportista} />
             </div>
           </div>
+          <div className="-mr-2 -mt-2">
+            <TransportistaActionsMenu transportista={transportista} />
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <Badge variant={getTransportistaStatusVariant(getTransportistaStatus(transportista))}>
-            {getTransportistaStatusLabel(getTransportistaStatus(transportista))}
-          </Badge>
-          <TransportistaActionsMenu transportista={transportista} />
-        </div>
-      </div>
 
-      {/* Actions */}
-      <Card>
-        <CardContent className="pt-6">
-          <div className="flex flex-wrap gap-3">
-            <Button variant="outline" onClick={copyLink}>
-              {copiedLink ? (
-                <Check className="mr-2 h-4 w-4" />
-              ) : (
-                <Copy className="mr-2 h-4 w-4" />
-              )}
-              Copiar Link Formulario
+        <div className="mt-5 flex flex-col gap-4 border-t border-border/60 pt-4 xl:flex-row xl:items-center xl:justify-between">
+          <div className="xl:w-72">
+            <p className="mb-2 text-sm text-muted-foreground">
+              <span className="font-semibold tabular-nums text-foreground">
+                {complete} de {DOCUMENTS.length}
+              </span>{' '}
+              documentos completos
+            </p>
+            <progress className="road-progress" value={complete} max={DOCUMENTS.length} aria-label="Documentos completos" />
+          </div>
+          <div className="flex gap-2 max-sm:[&>*]:flex-1 max-sm:[&>*]:px-3">
+            <Button variant="secondary" onClick={() => void downloadCarrierPdf(transportista)} disabled={isGenerating}>
+              {isGenerating ? <LoaderCircle className="animate-spin" /> : <FileDown />}
+              {isGenerating ? 'Generando…' : 'Descargar PDF'}
             </Button>
-            <Button variant="outline" onClick={handleGeneratePDF} disabled={isGeneratingPdf}>
-              {isGeneratingPdf ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              ) : (
-                <FileText className="mr-2 h-4 w-4" />
-              )}
-              Generar PDF
+            <Button onClick={() => void copyLink(transportista.uniqueLink)}>
+              {copiedLink ? <Check /> : <Copy />}
+              {copiedLink ? 'Link copiado' : 'Copiar link'}
             </Button>
           </div>
-        </CardContent>
+        </div>
       </Card>
 
-      {/* Content */}
-      <Tabs defaultValue="documentos" className="space-y-4">
+      <Tabs defaultValue="documentos">
         <TabsList>
           <TabsTrigger value="documentos">Documentos</TabsTrigger>
-          <TabsTrigger value="vehiculo">Vehículo</TabsTrigger>
-          <TabsTrigger value="info">Información</TabsTrigger>
+          <TabsTrigger value="datos">Datos</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="documentos" className="space-y-4">
-          {/* Personal documents */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Documentos Personales</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="grid gap-6 md:grid-cols-2">
-                <DocumentUploader
-                  transportistaId={transportista.id}
-                  documentType={DOCUMENT_TYPES.PHOTO}
-                  currentUrl={transportista.photoUrl}
-                  label="Foto de Perfil"
-                  onUploadComplete={(url) => handleDocumentUpload('photoUrl', url)}
-                  accept={{ 'image/*': ['.png', '.jpg', '.jpeg', '.webp'] }}
-                />
-                <DocumentUploader
-                  transportistaId={transportista.id}
-                  documentType={DOCUMENT_TYPES.ID_FRONT}
-                  currentUrl={transportista.idDocument.frontUrl}
-                  label="DNI Frente"
-                  onUploadComplete={(url) =>
-                    updateTransportista.mutate({
-                      id: transportista.id,
-                      data: { 'idDocument.frontUrl': url },
-                    })
-                  }
-                />
-                <DocumentUploader
-                  transportistaId={transportista.id}
-                  documentType={DOCUMENT_TYPES.ID_BACK}
-                  currentUrl={transportista.idDocument.backUrl}
-                  label="DNI Dorso"
-                  onUploadComplete={(url) =>
-                    updateTransportista.mutate({
-                      id: transportista.id,
-                      data: { 'idDocument.backUrl': url },
-                    })
-                  }
-                />
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Documents with expiration */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Documentos con Vencimiento</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              {/* Registro de Conducir */}
-              <div className="p-4 border border-moove-border rounded-lg space-y-4">
-                <div className="flex items-center justify-between">
-                  <h4 className="font-medium">Registro de Conducir</h4>
-                  {transportista.driverLicense?.expirationDate && (
-                    <Badge variant={getBadgeVariant(transportista.driverLicense.expirationDate)}>
-                      {getStatusLabel(getExpirationStatus(transportista.driverLicense.expirationDate))} -{' '}
-                      {formatDate(transportista.driverLicense.expirationDate)}
-                    </Badge>
-                  )}
+        <TabsContent value="documentos" className="space-y-7">
+          {SECTIONS.map(({ key, label }) => {
+            const documents = DOCUMENTS.filter(({ section }) => section === key)
+            return (
+              <section key={key} aria-labelledby={`section-${key}`}>
+                <div className="mb-3 flex items-baseline justify-between gap-3 px-1">
+                  <h2 id={`section-${key}`} className="text-lg font-semibold tracking-tight">
+                    {label}
+                  </h2>
+                  <p className="text-sm tabular-nums text-muted-foreground">
+                    {countComplete(documents)} de {documents.length} completos
+                  </p>
                 </div>
-                <div className="grid gap-4 md:grid-cols-2">
-                  <DocumentUploader
-                    transportistaId={transportista.id}
-                    documentType={DOCUMENT_TYPES.DRIVER_LICENSE}
-                    currentUrl={transportista.driverLicense?.url}
-                    label="Frente"
-                    onUploadComplete={(url) =>
-                      updateTransportista.mutate({
-                        id: transportista.id,
-                        data: {
-                          driverLicense: {
-                            ...transportista.driverLicense,
-                            url,
-                          },
-                        },
-                      })
-                    }
-                  />
-                  <DocumentUploader
-                    transportistaId={transportista.id}
-                    documentType={DOCUMENT_TYPES.DRIVER_LICENSE_BACK}
-                    currentUrl={transportista.driverLicense?.backUrl}
-                    label="Dorso"
-                    onUploadComplete={(url) =>
-                      updateTransportista.mutate({
-                        id: transportista.id,
-                        data: {
-                          driverLicense: {
-                            ...transportista.driverLicense,
-                            backUrl: url,
-                          },
-                        },
-                      })
-                    }
-                  />
-                </div>
-                <div>
-                  <Label>Fecha de Vencimiento</Label>
-                  <Input
-                    type="date"
-                    className="max-w-xs mt-1"
-                    value={
-                      transportista.driverLicense?.expirationDate
-                        ? formatDate(transportista.driverLicense.expirationDate, 'yyyy-MM-dd')
-                        : ''
-                    }
-                    onChange={(e) =>
-                      updateTransportista.mutate({
-                        id: transportista.id,
-                        data: {
-                          driverLicense: {
-                            ...transportista.driverLicense,
-                            expirationDate: e.target.value
-                              ? Timestamp.fromDate(new Date(e.target.value))
-                              : null,
-                          },
-                        },
-                      })
-                    }
-                  />
-                </div>
-              </div>
-
-              {/* Other documents with similar pattern - simplified for brevity */}
-              {[
-                { key: 'vehicleInspection', label: 'VTV', docType: DOCUMENT_TYPES.VEHICLE_INSPECTION },
-                { key: 'insurancePolicy', label: 'Póliza de Seguro', docType: DOCUMENT_TYPES.INSURANCE_POLICY },
-                { key: 'senasa', label: 'SENASA', docType: DOCUMENT_TYPES.SENASA },
-                { key: 'healthCard', label: 'Libreta Sanitaria', docType: DOCUMENT_TYPES.HEALTH_CARD },
-                { key: 'municipalPermit', label: 'Habilitación Municipal', docType: DOCUMENT_TYPES.MUNICIPAL_PERMIT },
-                { key: 'disinfectionCert', label: 'Certificado de Desinfección', docType: DOCUMENT_TYPES.DISINFECTION_CERT },
-              ].map(({ key, label, docType }) => {
-                const doc = transportista[key as keyof typeof transportista] as {
-                  url?: string
-                  expirationDate?: Timestamp
-                } | undefined
-                return (
-                  <div key={key} className="p-4 border border-moove-border rounded-lg space-y-4">
-                    <div className="flex items-center justify-between">
-                      <h4 className="font-medium">{label}</h4>
-                      {doc?.expirationDate && (
-                        <Badge variant={getBadgeVariant(doc.expirationDate)}>
-                          {getStatusLabel(getExpirationStatus(doc.expirationDate))} -{' '}
-                          {formatDate(doc.expirationDate)}
-                        </Badge>
-                      )}
-                    </div>
-                    <DocumentUploader
-                      transportistaId={transportista.id}
-                      documentType={docType}
-                      currentUrl={doc?.url}
-                      label="Documento"
-                      onUploadComplete={(url) =>
-                        updateTransportista.mutate({
-                          id: transportista.id,
-                          data: {
-                            [key]: {
-                              ...doc,
-                              url,
-                            },
-                          },
-                        })
-                      }
-                    />
-                    <div>
-                      <Label>Fecha de Vencimiento</Label>
-                      <Input
-                        type="date"
-                        className="max-w-xs mt-1"
-                        value={
-                          doc?.expirationDate
-                            ? formatDate(doc.expirationDate, 'yyyy-MM-dd')
-                            : ''
-                        }
-                        onChange={(e) =>
-                          updateTransportista.mutate({
-                            id: transportista.id,
-                            data: {
-                              [key]: {
-                                ...doc,
-                                expirationDate: e.target.value
-                                  ? Timestamp.fromDate(new Date(e.target.value))
-                                  : null,
-                              },
-                            },
-                          })
-                        }
-                      />
-                    </div>
-                  </div>
-                )
-              })}
-            </CardContent>
-          </Card>
-
-          {/* Cedula Verde */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Cédula Verde</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid gap-4 md:grid-cols-2">
-                <DocumentUploader
-                  transportistaId={transportista.id}
-                  documentType={DOCUMENT_TYPES.VEHICLE_REGISTRATION}
-                  currentUrl={transportista.vehicleRegistration?.url}
-                  label="Frente"
-                  onUploadComplete={(url) =>
-                    updateTransportista.mutate({
-                      id: transportista.id,
-                      data: {
-                        vehicleRegistration: {
-                          ...transportista.vehicleRegistration,
-                          url,
-                        },
-                      },
-                    })
-                  }
-                />
-                <DocumentUploader
-                  transportistaId={transportista.id}
-                  documentType={DOCUMENT_TYPES.VEHICLE_REGISTRATION_BACK}
-                  currentUrl={transportista.vehicleRegistration?.backUrl}
-                  label="Dorso"
-                  onUploadComplete={(url) =>
-                    updateTransportista.mutate({
-                      id: transportista.id,
-                      data: {
-                        vehicleRegistration: {
-                          ...transportista.vehicleRegistration,
-                          backUrl: url,
-                        },
-                      },
-                    })
-                  }
-                />
-              </div>
-            </CardContent>
-          </Card>
+                <Card className="overflow-hidden">
+                  <ul className="divide-y divide-border/60">
+                    {documents.map((definition) => (
+                      <li key={definition.key}>
+                        <DocumentRow
+                          definition={definition}
+                          autosave={autosave}
+                          warningDays={config?.warningDays}
+                          criticalDays={config?.criticalDays}
+                          onOpen={() => setSearchParams({ doc: definition.key }, { preventScrollReset: true })}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+              </section>
+            )
+          })}
         </TabsContent>
 
-        <TabsContent value="vehiculo">
-          <Card>
-            <CardHeader>
-              <CardTitle>Imágenes del Vehículo</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <MultipleImageUploader
-                transportistaId={transportista.id}
-                documentType={DOCUMENT_TYPES.VEHICLE}
-                currentUrls={transportista.vehicleImages?.urls || []}
-                label="Fotos del vehículo"
-                onUploadComplete={handleVehicleImagesUpdate}
-                maxFiles={10}
-              />
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="info" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Datos de Contacto</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="max-w-sm">
-                <Label>Celular</Label>
-                <div className="flex mt-1">
-                  <span className="inline-flex items-center px-3 rounded-l-md border border-r-0 border-input bg-muted text-muted-foreground text-sm">
-                    +54
-                  </span>
-                  <Input
-                    placeholder="1123456789"
-                    className="rounded-l-none"
-                    value={transportista.phone || ''}
-                    onChange={(e) => {
-                      const value = e.target.value.replace(/\D/g, '')
-                      updateTransportista.mutate({
-                        id: transportista.id,
-                        data: { phone: value },
-                      })
-                    }}
-                  />
-                </div>
-                <p className="text-sm text-muted-foreground mt-1">
-                  Número de celular sin el 0 ni el 15
+        <TabsContent value="datos">
+          <Card className="divide-y divide-border/60">
+            <NumberField
+              autosave={autosave}
+              path="idDocument.number"
+              label="DNI"
+              note="El transportista lo usa para entrar a su formulario. Se guarda al salir del campo."
+              input={IdNumberInput}
+              getError={getIdNumberError}
+            />
+            <NumberField
+              autosave={autosave}
+              path="phone"
+              label="Celular"
+              note="Sin el 0 ni el 15. Se guarda al salir del campo."
+              input={PhoneInput}
+              getError={getPhoneError}
+            />
+            <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold">Link del formulario</h2>
+                <p className="mt-0.5 break-all text-sm text-muted-foreground">
+                  {window.location.origin}/form/{transportista.uniqueLink}
                 </p>
               </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Información del Sistema</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <Label className="text-muted-foreground">ID</Label>
-                  <p className="font-mono text-sm">{transportista.id}</p>
-                </div>
-                <div>
-                  <Label className="text-muted-foreground">Link Único</Label>
-                  <p className="font-mono text-sm">{transportista.uniqueLink}</p>
-                </div>
-                <div>
-                  <Label className="text-muted-foreground">Creado</Label>
-                  <p>{formatDate(transportista.createdAt, "d 'de' MMMM 'de' yyyy, HH:mm")}</p>
-                </div>
-                <div>
-                  <Label className="text-muted-foreground">Última actualización</Label>
-                  <p>{formatDate(transportista.updatedAt, "d 'de' MMMM 'de' yyyy, HH:mm")}</p>
-                </div>
-              </div>
-            </CardContent>
+              <Button variant="secondary" className="shrink-0" onClick={() => void copyLink(transportista.uniqueLink)}>
+                {copiedLink ? <Check /> : <Copy />}
+                {copiedLink ? 'Link copiado' : 'Copiar link'}
+              </Button>
+            </div>
+            <dl className="grid gap-5 p-5 sm:grid-cols-2 sm:p-6">
+              <Detail term="Creado">{formatDate(transportista.createdAt, TIMESTAMP_FORMAT)}</Detail>
+              <Detail term="Última actualización">{formatDate(transportista.updatedAt, TIMESTAMP_FORMAT)}</Detail>
+            </dl>
+            <p className="break-all px-5 py-3 text-xs text-muted-foreground sm:px-6">ID interno: {transportista.id}</p>
           </Card>
         </TabsContent>
       </Tabs>
+
+      <DocumentDialog
+        definition={opened}
+        autosave={autosave}
+        onClose={() => setSearchParams({}, { replace: true, preventScrollReset: true })}
+      />
+    </div>
+  )
+}
+
+function Detail({ term, children }: { term: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt className="text-sm text-muted-foreground">{term}</dt>
+      <dd className="mt-0.5 font-medium">{children}</dd>
+    </div>
+  )
+}
+
+function IdNumberInput(props: ComponentProps<'input'>) {
+  return <Input inputMode="numeric" autoComplete="off" className="tabular-nums" {...props} />
+}
+
+interface NumberFieldProps {
+  autosave: DocumentAutosave
+  path: string
+  label: string
+  note: string
+  input: ComponentType<ComponentProps<'input'>>
+  getError: (value: string) => string | null
+}
+
+/** Digits only. Saves when the field loses focus. */
+function NumberField({ autosave, path, label, note, input: NumberInput, getError }: NumberFieldProps) {
+  const id = path.replace('.', '-')
+  const stored = (autosave.read(path) as string | undefined) ?? ''
+  const [draft, setDraft] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const state = autosave.stateOf(path)
+
+  const commit = async () => {
+    if (draft === null || draft === stored) return
+    const problem = getError(draft)
+    setError(problem)
+    if (!problem) await autosave.saveValue(path, draft)
+  }
+
+  return (
+    <div className="max-w-md p-5 sm:p-6">
+      <div className="mb-2 flex min-h-5 items-center justify-between gap-3">
+        <Label htmlFor={id} className="font-semibold">
+          {label}
+        </Label>
+        {(state.status === 'saving' || state.status === 'saved') && (
+          <span>
+            <SavedLabel state={state} />
+          </span>
+        )}
+      </div>
+      <NumberInput
+        id={id}
+        value={draft ?? stored}
+        aria-invalid={!!error}
+        aria-describedby={`${id}-note`}
+        onChange={(event) => {
+          setDraft(normalizeIdNumber(event.target.value))
+          setError(null)
+        }}
+        onBlur={() => void commit()}
+        onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
+      />
+      <p
+        id={`${id}-note`}
+        role={error ? 'alert' : undefined}
+        className={error ? 'mt-2 text-sm font-medium text-status-expired' : 'mt-2 text-sm text-muted-foreground'}
+      >
+        {error ?? note}
+      </p>
+      <SaveError state={state} />
     </div>
   )
 }

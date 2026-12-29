@@ -1,16 +1,18 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { MoreVertical, UserCheck, UserX, Trash2, AlertTriangle } from 'lucide-react'
-import { toast } from 'sonner'
-
-import { Button } from '@/components/ui/button'
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+  BadgeCheck,
+  CircleOff,
+  Ellipsis,
+  FileWarning,
+  LoaderCircle,
+  Power,
+  Trash2,
+  Undo2,
+  type LucideIcon,
+} from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
@@ -20,289 +22,188 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import {
-  useUpdateTransportista,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { ROUTES } from '@/config/constants'
+import {
   useDeleteTransportista,
   useToggleTransportistaActive,
+  useUpdateTransportista,
 } from '@/hooks/useTransportistas'
-import {
-  getTransportistaStatus,
-  getMissingDocuments,
-  getExpiredDocuments,
-} from '@/lib/utils'
-import { ROUTES } from '@/config/constants'
+import { getExpiredDocuments, getMissingDocuments, getTransportistaStatus } from '@/lib/utils'
 import type { Transportista } from '@/types/transportista'
 
-interface TransportistaActionsMenuProps {
-  transportista: Transportista
-  onActionComplete?: () => void
+type Action = 'enable' | 'disable' | 'activate' | 'deactivate' | 'delete'
+
+interface ActionMeta {
+  icon: LucideIcon
+  label: string
+  pending: string
+  description: string
+  success: string
+  error: string
+  destructive?: boolean
 }
 
-type DialogType = 'enable' | 'disable' | 'deactivate' | 'activate' | 'delete' | null
+const ACTIONS: Record<Action, ActionMeta> = {
+  enable: {
+    icon: BadgeCheck,
+    label: 'Habilitar',
+    pending: 'Habilitando…',
+    description: 'Va a figurar como habilitado para trabajar.',
+    success: 'Transportista habilitado',
+    error: 'No pudimos habilitarlo. Vuelve a intentarlo.',
+  },
+  disable: {
+    icon: Undo2,
+    label: 'Inhabilitar',
+    pending: 'Inhabilitando…',
+    description: 'Vuelve a figurar "Sin habilitar". Puedes habilitarlo de nuevo cuando quieras.',
+    success: 'Transportista inhabilitado',
+    error: 'No pudimos inhabilitarlo. Vuelve a intentarlo.',
+  },
+  activate: {
+    icon: Power,
+    label: 'Activar',
+    pending: 'Activando…',
+    description: 'Su link vuelve a funcionar y sus vencimientos se controlan otra vez.',
+    success: 'Transportista activado',
+    error: 'No pudimos activarlo. Vuelve a intentarlo.',
+  },
+  deactivate: {
+    icon: CircleOff,
+    label: 'Desactivar',
+    pending: 'Desactivando…',
+    description: 'Su link deja de funcionar y sale de los vencimientos. No se borra ningún dato.',
+    success: 'Transportista desactivado',
+    error: 'No pudimos desactivarlo. Vuelve a intentarlo.',
+  },
+  delete: {
+    icon: Trash2,
+    label: 'Eliminar',
+    pending: 'Eliminando…',
+    description: 'Se borran sus datos y todos sus documentos. No se puede deshacer.',
+    success: 'Transportista eliminado',
+    error: 'No pudimos eliminarlo. Vuelve a intentarlo.',
+    destructive: true,
+  },
+}
 
-export function TransportistaActionsMenu({
-  transportista,
-  onActionComplete,
-}: TransportistaActionsMenuProps) {
+export function TransportistaActionsMenu({ transportista }: { transportista: Transportista }) {
   const navigate = useNavigate()
-  const [dialogType, setDialogType] = useState<DialogType>(null)
-  const updateTransportista = useUpdateTransportista()
-  const deleteTransportista = useDeleteTransportista()
+  // The action outlives `open` so the dialog keeps its text while it closes.
+  const [action, setAction] = useState<Action>('enable')
+  const [open, setOpen] = useState(false)
+  const update = useUpdateTransportista()
+  const remove = useDeleteTransportista()
   const toggleActive = useToggleTransportistaActive()
 
+  const { id, firstName, lastName, active } = transportista
   const status = getTransportistaStatus(transportista)
-  const missingDocs = getMissingDocuments(transportista)
-  const expiredDocs = getExpiredDocuments(transportista)
-  const hasWarnings = missingDocs.length > 0 || expiredDocs.length > 0
+  const isPending = update.isPending || remove.isPending || toggleActive.isPending
+  const meta = ACTIONS[action]
 
-  const handleEnable = async () => {
+  const choose = (next: Action) => {
+    setAction(next)
+    setOpen(true)
+  }
+
+  const confirm = async () => {
     try {
-      await updateTransportista.mutateAsync({
-        id: transportista.id,
-        data: { enabled: true },
-      })
-      toast.success('Transportista habilitado')
-      setDialogType(null)
-      onActionComplete?.()
+      if (action === 'delete') await remove.mutateAsync(id)
+      else if (action === 'enable' || action === 'disable')
+        await update.mutateAsync({ id, data: { enabled: action === 'enable' } })
+      else await toggleActive.mutateAsync({ id, active: action === 'activate' })
+
+      toast.success(meta.success)
+      setOpen(false)
+      if (action === 'delete') navigate(ROUTES.ADMIN_TRANSPORTISTAS)
     } catch {
-      toast.error('Error al habilitar el transportista')
+      toast.error(meta.error)
     }
   }
 
-  const handleDisable = async () => {
-    try {
-      await updateTransportista.mutateAsync({
-        id: transportista.id,
-        data: { enabled: false },
-      })
-      toast.success('Transportista inhabilitado')
-      setDialogType(null)
-      onActionComplete?.()
-    } catch {
-      toast.error('Error al inhabilitar el transportista')
-    }
+  const item = (key: Action) => {
+    const { icon: Icon, label, destructive } = ACTIONS[key]
+    return (
+      <DropdownMenuItem
+        onSelect={() => choose(key)}
+        className={destructive ? 'text-status-expired focus:text-status-expired' : undefined}
+      >
+        <Icon />
+        {label}
+      </DropdownMenuItem>
+    )
   }
-
-  const handleToggleActive = async () => {
-    try {
-      await toggleActive.mutateAsync({
-        id: transportista.id,
-        active: !transportista.active,
-      })
-      toast.success(transportista.active ? 'Transportista desactivado' : 'Transportista activado')
-      setDialogType(null)
-      onActionComplete?.()
-    } catch {
-      toast.error('Error al cambiar el estado')
-    }
-  }
-
-  const handleDelete = async () => {
-    try {
-      await deleteTransportista.mutateAsync(transportista.id)
-      toast.success('Transportista eliminado')
-      setDialogType(null)
-      navigate(ROUTES.ADMIN_TRANSPORTISTAS)
-    } catch {
-      toast.error('Error al eliminar el transportista')
-    }
-  }
-
-  const isLoading =
-    updateTransportista.isPending ||
-    deleteTransportista.isPending ||
-    toggleActive.isPending
 
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon">
-            <MoreVertical className="h-4 w-4" />
+          <Button variant="ghost" size="icon" aria-label={`Más acciones para ${firstName} ${lastName}`}>
+            <Ellipsis />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {/* Enable/Disable option based on current status */}
-          {status === 'activo' && (
-            <DropdownMenuItem onClick={() => setDialogType('enable')}>
-              <UserCheck className="mr-2 h-4 w-4" />
-              Habilitar
-            </DropdownMenuItem>
-          )}
-          {status === 'habilitado' && (
-            <DropdownMenuItem onClick={() => setDialogType('disable')}>
-              <UserX className="mr-2 h-4 w-4" />
-              Inhabilitar
-            </DropdownMenuItem>
-          )}
-
-          {/* Activate/Deactivate option */}
-          {transportista.active ? (
-            <DropdownMenuItem onClick={() => setDialogType('deactivate')}>
-              <UserX className="mr-2 h-4 w-4" />
-              Desactivar
-            </DropdownMenuItem>
-          ) : (
-            <DropdownMenuItem onClick={() => setDialogType('activate')}>
-              <UserCheck className="mr-2 h-4 w-4" />
-              Activar
-            </DropdownMenuItem>
-          )}
-
+          {status === 'activo' && item('enable')}
+          {status === 'habilitado' && item('disable')}
+          {item(active ? 'deactivate' : 'activate')}
           <DropdownMenuSeparator />
-
-          <DropdownMenuItem
-            onClick={() => setDialogType('delete')}
-            className="text-destructive focus:text-destructive"
-          >
-            <Trash2 className="mr-2 h-4 w-4" />
-            Eliminar
-          </DropdownMenuItem>
+          {item('delete')}
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {/* Enable Dialog */}
-      <Dialog open={dialogType === 'enable'} onOpenChange={() => setDialogType(null)}>
+      <Dialog open={open} onOpenChange={(next) => !isPending && setOpen(next)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Habilitar Transportista</DialogTitle>
-            <DialogDescription>
-              ¿Estás seguro de que deseas habilitar a {transportista.firstName}{' '}
-              {transportista.lastName}?
-            </DialogDescription>
+            <DialogTitle>
+              {meta.label} a {firstName} {lastName}
+            </DialogTitle>
+            <DialogDescription>{meta.description}</DialogDescription>
           </DialogHeader>
-
-          {hasWarnings && (
-            <div className="rounded-lg border border-yellow-500/50 bg-yellow-500/10 p-4 space-y-3">
-              <div className="flex items-center gap-2 text-yellow-500">
-                <AlertTriangle className="h-5 w-5" />
-                <span className="font-medium">Advertencia</span>
-              </div>
-
-              {missingDocs.length > 0 && (
-                <div>
-                  <p className="text-sm font-medium text-yellow-500 mb-1">
-                    Documentos faltantes ({missingDocs.length}):
-                  </p>
-                  <ul className="text-sm text-muted-foreground list-disc list-inside">
-                    {missingDocs.slice(0, 5).map((doc) => (
-                      <li key={doc}>{doc}</li>
-                    ))}
-                    {missingDocs.length > 5 && (
-                      <li>...y {missingDocs.length - 5} más</li>
-                    )}
-                  </ul>
-                </div>
-              )}
-
-              {expiredDocs.length > 0 && (
-                <div>
-                  <p className="text-sm font-medium text-red-500 mb-1">
-                    Documentos vencidos ({expiredDocs.length}):
-                  </p>
-                  <ul className="text-sm text-muted-foreground list-disc list-inside">
-                    {expiredDocs.map((doc) => (
-                      <li key={doc}>{doc}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-          )}
-
+          {action === 'enable' && <EnableWarnings transportista={transportista} />}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogType(null)} disabled={isLoading}>
+            <Button variant="secondary" onClick={() => setOpen(false)} disabled={isPending}>
               Cancelar
             </Button>
-            <Button onClick={handleEnable} disabled={isLoading}>
-              {isLoading ? 'Habilitando...' : 'Habilitar'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Disable Dialog */}
-      <Dialog open={dialogType === 'disable'} onOpenChange={() => setDialogType(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Inhabilitar Transportista</DialogTitle>
-            <DialogDescription>
-              ¿Estás seguro de que deseas inhabilitar a {transportista.firstName}{' '}
-              {transportista.lastName}? El transportista pasará a estado "Activo".
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogType(null)} disabled={isLoading}>
-              Cancelar
-            </Button>
-            <Button variant="destructive" onClick={handleDisable} disabled={isLoading}>
-              {isLoading ? 'Inhabilitando...' : 'Inhabilitar'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Deactivate Dialog */}
-      <Dialog open={dialogType === 'deactivate'} onOpenChange={() => setDialogType(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Desactivar Transportista</DialogTitle>
-            <DialogDescription>
-              ¿Estás seguro de que deseas desactivar a {transportista.firstName}{' '}
-              {transportista.lastName}? El transportista no podrá acceder al sistema.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogType(null)} disabled={isLoading}>
-              Cancelar
-            </Button>
-            <Button variant="destructive" onClick={handleToggleActive} disabled={isLoading}>
-              {isLoading ? 'Desactivando...' : 'Desactivar'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Activate Dialog */}
-      <Dialog open={dialogType === 'activate'} onOpenChange={() => setDialogType(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Activar Transportista</DialogTitle>
-            <DialogDescription>
-              ¿Estás seguro de que deseas activar a {transportista.firstName}{' '}
-              {transportista.lastName}?
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogType(null)} disabled={isLoading}>
-              Cancelar
-            </Button>
-            <Button onClick={handleToggleActive} disabled={isLoading}>
-              {isLoading ? 'Activando...' : 'Activar'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Delete Dialog */}
-      <Dialog open={dialogType === 'delete'} onOpenChange={() => setDialogType(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Eliminar Transportista</DialogTitle>
-            <DialogDescription>
-              ¿Estás seguro de que deseas eliminar a {transportista.firstName}{' '}
-              {transportista.lastName}? Esta acción no se puede deshacer.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogType(null)} disabled={isLoading}>
-              Cancelar
-            </Button>
-            <Button variant="destructive" onClick={handleDelete} disabled={isLoading}>
-              {isLoading ? 'Eliminando...' : 'Eliminar'}
+            <Button variant={meta.destructive ? 'destructive' : 'default'} onClick={() => void confirm()} disabled={isPending}>
+              {isPending ? <LoaderCircle className="animate-spin" /> : <meta.icon />}
+              {isPending ? meta.pending : meta.label}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
     </>
+  )
+}
+
+function EnableWarnings({ transportista }: { transportista: Transportista }) {
+  const groups = [
+    { title: 'Vencidos', items: getExpiredDocuments(transportista) },
+    { title: 'Faltan', items: getMissingDocuments(transportista) },
+  ].filter(({ items }) => items.length > 0)
+
+  if (groups.length === 0) return null
+
+  return (
+    <div className="space-y-3 rounded-2xl bg-status-warning/10 p-4 text-sm">
+      <p className="flex items-center gap-2 font-semibold text-status-warning">
+        <FileWarning className="size-5" aria-hidden="true" />
+        Su documentación no está al día
+      </p>
+      {groups.map(({ title, items }) => (
+        <p key={title}>
+          <span className="font-semibold">
+            {title} ({items.length}):
+          </span>{' '}
+          {items.slice(0, 5).join(', ')}
+          {items.length > 5 && ` y ${items.length - 5} más`}
+        </p>
+      ))}
+    </div>
   )
 }

@@ -61,14 +61,15 @@ export function getTransportistaStatus(transportista: Transportista): Transporti
 }
 
 // Get status label in Spanish
-export function getTransportistaStatusLabel(status: TransportistaStatus): string {
+export function getTransportistaStatusLabel(status: TransportistaStatus, count = 1): string {
   switch (status) {
     case 'habilitado':
-      return 'Habilitado'
+      return count === 1 ? 'Habilitado' : 'Habilitados'
+    // Active, but not enabled to work yet
     case 'activo':
-      return 'Activo'
+      return 'Sin habilitar'
     case 'inactivo':
-      return 'Inactivo'
+      return count === 1 ? 'Inactivo' : 'Inactivos'
   }
 }
 

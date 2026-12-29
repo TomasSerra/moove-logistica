@@ -2,7 +2,6 @@ export interface Configuration {
   warningDays: number
   criticalDays: number
   companyName: string
-  publicWebEnabled: boolean
 }
 
 export interface User {

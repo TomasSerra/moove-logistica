@@ -4,57 +4,386 @@
 
 @layer base {
   :root {
-    --background: 0 0% 9%; /* #161616 */
-    --foreground: 0 0% 100%;
+    color-scheme: light;
 
-    --card: 0 0% 12%;
-    --card-foreground: 0 0% 100%;
+    /* Logo: the official lime is too pale on white, so light mode uses a deeper shade of it. */
+    --logo-ink: #161a14;
+    --logo-lime: #8ccb3a;
+    --logo-face: #a5dd58;
+    --logo-tagline: #5b625a;
 
-    --popover: 0 0% 12%;
-    --popover-foreground: 0 0% 100%;
+    --background: 100 14% 96%;
+    --foreground: 110 10% 10%;
+    --card: 0 0% 100%;
+    --card-foreground: 110 10% 10%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 110 10% 10%;
 
-    --primary: 82 90% 80%; /* #D6F99D */
-    --primary-foreground: 0 0% 9%;
+    --primary: 83 88% 80%; /* #D6F99D */
+    --primary-foreground: 100 30% 10%;
+    --brand: 96 62% 24%;
 
-    --secondary: 0 0% 17%;
-    --secondary-foreground: 0 0% 100%;
+    --secondary: 100 11% 91%;
+    --secondary-foreground: 110 10% 12%;
+    --muted: 100 11% 92%;
+    --muted-foreground: 105 6% 36%;
+    --accent: 100 14% 92%;
+    --accent-foreground: 110 10% 10%;
 
-    --muted: 0 0% 17%;
-    --muted-foreground: 0 0% 60%;
-
-    --accent: 0 0% 17%;
-    --accent-foreground: 0 0% 100%;
-
-    --destructive: 0 84% 60%;
+    --destructive: 0 72% 46%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 0 0% 20%;
-    --input: 0 0% 20%;
-    --ring: 82 90% 80%;
+    --border: 100 10% 87%;
+    --input: 100 9% 80%;
+    --ring: 96 55% 34%;
 
-    --radius: 0.5rem;
+    --status-valid: 146 65% 25%;
+    --status-warning: 36 95% 28%;
+    --status-critical: 18 90% 37%;
+    --status-expired: 0 74% 43%;
+
+    --shadow-soft: 0 1px 2px hsl(110 20% 20% / 0.05), 0 6px 20px -8px hsl(110 20% 20% / 0.1);
+    --shadow-lift: 0 2px 4px hsl(110 20% 20% / 0.06), 0 16px 32px -12px hsl(110 20% 20% / 0.18);
+    --shadow-float: 0 4px 12px hsl(110 20% 15% / 0.1), 0 28px 60px -16px hsl(110 20% 15% / 0.3);
+
+    --radius: 0.875rem;
+    --tabbar-height: 4.25rem;
+    --tabbar-gap: max(0.875rem, env(safe-area-inset-bottom, 0px));
+    --tabbar-from: 0 0% 100%;
+    --tabbar-to: 100 14% 97%;
+    --tabbar-thumb-from: 100 11% 92%;
+    --tabbar-thumb-to: 100 11% 88%;
   }
-}
 
-@layer base {
+  .dark {
+    color-scheme: dark;
+
+    --logo-ink: #ffffff;
+    --logo-lime: #cef78d;
+    --logo-face: #d4f79b;
+    --logo-tagline: #c4c4c4;
+
+    --background: 110 4% 8%;
+    --foreground: 100 12% 96%;
+    --card: 110 4% 12%;
+    --card-foreground: 100 12% 96%;
+    --popover: 110 4% 14%;
+    --popover-foreground: 100 12% 96%;
+
+    --primary: 83 88% 80%;
+    --primary-foreground: 100 30% 10%;
+    --brand: 83 80% 77%;
+
+    --secondary: 110 4% 19%;
+    --secondary-foreground: 100 12% 96%;
+    --muted: 110 4% 17%;
+    --muted-foreground: 100 5% 66%;
+    --accent: 110 4% 18%;
+    --accent-foreground: 100 12% 96%;
+
+    --destructive: 0 66% 47%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 110 4% 20%;
+    --input: 110 4% 27%;
+    --ring: 83 80% 77%;
+
+    --status-valid: 142 58% 66%;
+    --status-warning: 45 92% 63%;
+    --status-critical: 24 94% 67%;
+    --status-expired: 0 90% 73%;
+
+    --tabbar-from: 110 3% 11%;
+    --tabbar-to: 110 4% 6%;
+    --tabbar-thumb-from: 110 3% 21%;
+    --tabbar-thumb-to: 110 3% 16%;
+
+    --shadow-soft: inset 0 1px 0 hsl(0 0% 100% / 0.04), 0 1px 2px hsl(0 0% 0% / 0.3);
+    --shadow-lift: inset 0 1px 0 hsl(0 0% 100% / 0.06), 0 16px 32px -12px hsl(0 0% 0% / 0.6);
+    --shadow-float: inset 0 1px 0 hsl(0 0% 100% / 0.07), 0 28px 60px -12px hsl(0 0% 0% / 0.75);
+  }
+
   * {
     @apply border-border;
   }
+
+  html {
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Segoe UI', Roboto, sans-serif;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    scroll-padding-block: 5rem calc(6rem + env(safe-area-inset-bottom, 0px));
+  }
+
   body {
-    @apply bg-background text-foreground;
-    font-feature-settings: "rlig" 1, "calt" 1;
+    @apply bg-background text-foreground antialiased;
+    margin: 0;
+    min-height: 100dvh;
+    overflow-wrap: break-word;
+  }
+
+  #root {
+    min-height: 100dvh;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  /* iOS ignores width on native date inputs unless the appearance is reset */
+  input[type='date'] {
+    -webkit-appearance: none;
+    appearance: none;
+    min-width: 0;
+  }
+
+  input[type='date']::-webkit-date-and-time-value {
+    text-align: left;
   }
 }
 
-html {
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+@layer components {
+  /* Soft 3D: reserved for the primary action, summary icons and completion seals. */
+  .btn-3d {
+    background: linear-gradient(180deg, hsl(83 96% 87%), hsl(84 78% 73%));
+    box-shadow:
+      inset 0 1.5px 0 hsl(0 0% 100% / 0.85),
+      inset 0 -3px 5px hsl(92 60% 42% / 0.35),
+      0 1px 2px hsl(95 50% 15% / 0.28),
+      0 8px 18px -8px hsl(90 60% 30% / 0.55);
+    transition:
+      transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+      filter 0.18s ease;
+  }
+
+  .btn-3d:hover {
+    filter: brightness(1.03) saturate(1.05);
+  }
+
+  .btn-3d:active {
+    transform: translateY(1px) scale(0.985);
+    box-shadow:
+      inset 0 2px 5px hsl(92 60% 32% / 0.45),
+      inset 0 -1px 0 hsl(0 0% 100% / 0.5),
+      0 1px 1px hsl(95 50% 15% / 0.2);
+  }
+
+  .tile-3d {
+    --h: 84;
+    --s: 72%;
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+    color: hsl(var(--h) 75% 15%);
+    background: radial-gradient(
+      circle at 32% 18%,
+      hsl(var(--h) var(--s) 90%),
+      hsl(var(--h) var(--s) 74%) 58%,
+      hsl(var(--h) var(--s) 62%)
+    );
+    box-shadow:
+      inset 0 1.5px 1px hsl(0 0% 100% / 0.75),
+      inset 0 -4px 7px hsl(var(--h) 60% 35% / 0.35),
+      0 6px 14px -6px hsl(var(--h) 60% 25% / 0.55);
+  }
+
+  .tile-3d svg {
+    filter: drop-shadow(0 1px 0 hsl(0 0% 100% / 0.45));
+  }
+
+  .bar-glass {
+    background-color: hsl(var(--background) / 0.82);
+    -webkit-backdrop-filter: saturate(1.6) blur(18px);
+    backdrop-filter: saturate(1.6) blur(18px);
+  }
+
+  .tab-bar {
+    background: linear-gradient(180deg, hsl(var(--tabbar-from)), hsl(var(--tabbar-to)));
+    border: 1px solid hsl(var(--border) / 0.8);
+    box-shadow: var(--shadow-float);
+    view-transition-name: tab-bar;
+  }
+
+  .tab-bar-thumb {
+    background: linear-gradient(180deg, hsl(var(--tabbar-thumb-from)), hsl(var(--tabbar-thumb-to)));
+    box-shadow: var(--shadow-soft);
+  }
+
+  /* The form's progress bar is the road its truck drives on. */
+  .road-progress {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    width: 100%;
+    height: 0.5rem;
+    border: 0;
+    border-radius: 999px;
+    overflow: hidden;
+    background: hsl(var(--input) / 0.6);
+  }
+
+  .road-progress::-webkit-progress-bar {
+    background: transparent;
+  }
+
+  .road-progress::-webkit-progress-value {
+    border-radius: 999px;
+    background: linear-gradient(180deg, hsl(84 72% 70%), hsl(90 55% 52%));
+    transition: width 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .road-progress::-moz-progress-bar {
+    border-radius: 999px;
+    background: linear-gradient(180deg, hsl(84 72% 70%), hsl(90 55% 52%));
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
 }
 
-body {
-  margin: 0;
-  min-height: 100vh;
+/* Completion seal: the disc lands, the tick is drawn and the confetti bursts, in 1.3 seconds.
+   Without motion it is simply there, already ticked. */
+.seal {
+  position: relative;
+  width: 7.5rem;
+  height: 7.5rem;
 }
 
-#root {
-  min-height: 100vh;
+.seal > * {
+  position: absolute;
+}
+
+.seal-disc {
+  inset: 0;
+  border-radius: 50%;
+}
+
+.seal-disc svg {
+  width: 62%;
+}
+
+.seal-tick {
+  stroke-dasharray: 1;
+}
+
+.seal-ring {
+  inset: 0;
+  border-radius: 50%;
+  background: hsl(84 72% 62% / 0.4);
+  opacity: 0;
+}
+
+.seal-confetti {
+  left: calc(50% - 0.1875rem);
+  top: calc(50% - 0.375rem);
+  width: 0.375rem;
+  height: 0.75rem;
+  border-radius: 999px;
+  background: var(--color);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .seal-disc {
+    animation: seal-land 0.65s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  }
+
+  .seal-tick {
+    animation: seal-draw 0.35s cubic-bezier(0.22, 1, 0.36, 1) 0.4s backwards;
+  }
+
+  .seal-ring {
+    animation: seal-ripple 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.4s;
+  }
+
+  .seal-confetti {
+    animation: seal-burst 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.45s;
+  }
+}
+
+@keyframes seal-land {
+  from {
+    opacity: 0;
+    transform: scale(0.3) rotate(-35deg);
+  }
+}
+
+/* A round cap would leave a dot at offset 1, so the tick also starts transparent. */
+@keyframes seal-draw {
+  from {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+}
+
+@keyframes seal-ripple {
+  from {
+    opacity: 1;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.75);
+  }
+}
+
+@keyframes seal-burst {
+  from {
+    opacity: 1;
+    transform: rotate(var(--angle)) translateY(-2.5rem) scale(0.4);
+  }
+  55% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: rotate(var(--angle)) translateY(var(--reach)) scale(1);
+  }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.22s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* The tab bar stays put while screens cross-fade behind it. */
+::view-transition-old(tab-bar) {
+  display: none;
+}
+
+::view-transition-new(tab-bar) {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
 }

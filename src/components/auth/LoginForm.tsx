@@ -1,145 +1,99 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { Eye, EyeOff, LoaderCircle, LogIn, TriangleAlert } from 'lucide-react'
+import { useForm } from 'react-hook-form'
 import { z } from 'zod'
-import { Loader2, Eye, EyeOff } from 'lucide-react'
-
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from '@/components/ui/form'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
-import { useLogin } from '@/hooks/useAuth'
-import { ROUTES } from '@/config/constants'
+import { useAuth, useLogin } from '@/hooks/useAuth'
 
 const loginSchema = z.object({
-  email: z.string().email('Email inválido'),
-  password: z.string().min(6, 'La contraseña debe tener al menos 6 caracteres'),
+  email: z.string().email('Escribe un email válido.'),
+  password: z.string().min(6, 'La contraseña tiene al menos 6 caracteres.'),
 })
 
 type LoginFormValues = z.infer<typeof loginSchema>
 
+/** Signing in changes the session, and LoginPage redirects once the profile is ready. */
 export function LoginForm() {
-  const navigate = useNavigate()
   const { login, isLoading, error } = useLogin()
+  const { user } = useAuth()
   const [showPassword, setShowPassword] = useState(false)
+  const busy = isLoading || !!user
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
-    defaultValues: {
-      email: '',
-      password: '',
-    },
+    defaultValues: { email: '', password: '' },
   })
 
-  const onSubmit = async (data: LoginFormValues) => {
-    const success = await login(data.email, data.password)
-    if (success) {
-      navigate(ROUTES.ADMIN)
-    }
-  }
-
   return (
-    <Card className="w-full max-w-md border-moove-border bg-moove-surface">
-      <CardHeader className="space-y-1 text-center">
-        <div className="mx-auto mb-4">
-          <h1 className="text-3xl font-bold text-primary">MOOVE</h1>
-          <p className="text-xs text-muted-foreground">LOGÍSTICA</p>
-        </div>
-        <CardTitle className="text-2xl">Iniciar Sesión</CardTitle>
-        <CardDescription>
-          Ingresa tus credenciales para acceder al panel
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-            <FormField
-              control={form.control}
-              name="email"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Email</FormLabel>
+    <Card className="p-5 sm:p-7">
+      <Form {...form}>
+        <form
+          onSubmit={form.handleSubmit(({ email, password }) => login(email, password))}
+          noValidate
+          className="space-y-5"
+        >
+          <FormField
+            control={form.control}
+            name="email"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Email</FormLabel>
+                <FormControl>
+                  <Input type="email" inputMode="email" autoComplete="username" autoCapitalize="none" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="password"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Contraseña</FormLabel>
+                <div className="relative">
                   <FormControl>
                     <Input
-                      placeholder="admin@moove.com"
-                      type="email"
-                      autoComplete="email"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="current-password"
+                      className="pr-12"
                       {...field}
                     />
                   </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="password"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Contraseña</FormLabel>
-                  <FormControl>
-                    <div className="relative">
-                      <Input
-                        placeholder="••••••••"
-                        type={showPassword ? 'text' : 'password'}
-                        autoComplete="current-password"
-                        {...field}
-                      />
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="absolute right-0 top-0 h-full px-3 hover:bg-transparent"
-                        onClick={() => setShowPassword(!showPassword)}
-                      >
-                        {showPassword ? (
-                          <EyeOff className="h-4 w-4 text-muted-foreground" />
-                        ) : (
-                          <Eye className="h-4 w-4 text-muted-foreground" />
-                        )}
-                      </Button>
-                    </div>
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            {error && (
-              <div className="text-sm text-destructive text-center">{error}</div>
+                  <button
+                    type="button"
+                    aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-0.5 top-0.5 grid size-11 place-items-center rounded-xl text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {showPassword ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
+                  </button>
+                </div>
+                <FormMessage />
+              </FormItem>
             )}
+          />
 
-            <Button
-              type="submit"
-              className="w-full"
-              disabled={isLoading}
+          {error && (
+            <p
+              role="alert"
+              className="flex items-center gap-2 rounded-2xl bg-status-expired/10 px-4 py-3 text-sm font-medium text-status-expired"
             >
-              {isLoading ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Iniciando sesión...
-                </>
-              ) : (
-                'Iniciar Sesión'
-              )}
-            </Button>
-          </form>
-        </Form>
-      </CardContent>
+              <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
+              {error}
+            </p>
+          )}
+
+          <Button type="submit" size="lg" className="w-full" disabled={busy}>
+            {busy ? <LoaderCircle className="animate-spin" /> : <LogIn />}
+            {busy ? 'Ingresando…' : 'Ingresar'}
+          </Button>
+        </form>
+      </Form>
     </Card>
   )
 }

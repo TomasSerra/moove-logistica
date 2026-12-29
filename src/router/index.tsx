@@ -1,101 +1,80 @@
-import { createBrowserRouter, RouterProvider } from 'react-router-dom'
+import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom'
+import { RootLayout } from '@/components/layout/RootLayout'
+import { RouteError } from '@/components/layout/RouteError'
+import { ROUTES } from '@/config/constants'
 
-// Layouts
-import { AdminLayout } from '@/components/layout/AdminLayout'
-import { PublicLayout } from '@/components/layout/PublicLayout'
-
-// Auth pages
-import { LoginPage } from '@/pages/auth/LoginPage'
-
-// Admin pages
-import { DashboardPage } from '@/pages/admin/DashboardPage'
-import { TransportistasListPage } from '@/pages/admin/TransportistasListPage'
-import { TransportistaNuevoPage } from '@/pages/admin/TransportistaNuevoPage'
-import { TransportistaDetallePage } from '@/pages/admin/TransportistaDetallePage'
-import { ExpirationsPage } from '@/pages/admin/ExpirationsPage'
-import { CalendarPage } from '@/pages/admin/CalendarPage'
-import { SettingsPage } from '@/pages/admin/SettingsPage'
-
-// Public pages
-import { HomePage } from '@/pages/public/HomePage'
-import { TransportistasPublicPage } from '@/pages/public/TransportistasPublicPage'
-import { TransportistaPublicPage } from '@/pages/public/TransportistaPublicPage'
-
-// Form pages
-import { DocumentFormPage } from '@/pages/formulario/DocumentFormPage'
-import { ExpiredDocumentsFormPage } from '@/pages/formulario/ExpiredDocumentsFormPage'
-
-// Note: ExpirationsPage, CalendarPage, and SettingsPage are the English-named versions
-
+// Every screen loads on demand, so a carrier opening the form never downloads the panel.
 const router = createBrowserRouter([
-  // Public routes
   {
-    path: '/',
-    element: <PublicLayout />,
+    Component: RootLayout,
+    ErrorBoundary: RouteError,
+    // The splash in index.html already covers the first load.
+    HydrateFallback: () => null,
     children: [
       {
-        index: true,
-        element: <HomePage />,
+        path: '/',
+        lazy: async () => ({ Component: (await import('@/components/layout/PublicLayout')).PublicLayout }),
+        children: [
+          {
+            index: true,
+            lazy: async () => ({ Component: (await import('@/pages/public/HomePage')).HomePage }),
+          },
+        ],
       },
       {
-        path: 'transportistas',
-        element: <TransportistasPublicPage />,
+        path: '/form/:uniqueLink',
+        lazy: async () => ({ Component: (await import('@/pages/formulario/DocumentFormPage')).DocumentFormPage }),
       },
       {
-        path: 'transportistas/:id',
-        element: <TransportistaPublicPage />,
-      },
-    ],
-  },
-
-  // Document form routes (no layout)
-  {
-    path: '/form/:uniqueLink',
-    element: <DocumentFormPage />,
-  },
-  {
-    path: '/form/:uniqueLink/expired',
-    element: <ExpiredDocumentsFormPage />,
-  },
-
-  // Auth route
-  {
-    path: '/login',
-    element: <LoginPage />,
-  },
-
-  // Admin routes
-  {
-    path: '/admin',
-    element: <AdminLayout />,
-    children: [
-      {
-        index: true,
-        element: <DashboardPage />,
+        path: '/form/:uniqueLink/expired',
+        lazy: async () => ({
+          Component: (await import('@/pages/formulario/ExpiredDocumentsFormPage')).ExpiredDocumentsFormPage,
+        }),
       },
       {
-        path: 'transportistas',
-        element: <TransportistasListPage />,
+        path: '/login',
+        lazy: async () => ({ Component: (await import('@/pages/auth/LoginPage')).LoginPage }),
       },
       {
-        path: 'transportistas/new',
-        element: <TransportistaNuevoPage />,
-      },
-      {
-        path: 'transportistas/:id',
-        element: <TransportistaDetallePage />,
-      },
-      {
-        path: 'expirations',
-        element: <ExpirationsPage />,
-      },
-      {
-        path: 'calendar',
-        element: <CalendarPage />,
-      },
-      {
-        path: 'settings',
-        element: <SettingsPage />,
+        path: '/admin',
+        lazy: async () => ({ Component: (await import('@/components/layout/AdminLayout')).AdminLayout }),
+        children: [
+          {
+            index: true,
+            lazy: async () => ({ Component: (await import('@/pages/admin/DashboardPage')).DashboardPage }),
+          },
+          {
+            path: 'transportistas',
+            lazy: async () => ({
+              Component: (await import('@/pages/admin/TransportistasListPage')).TransportistasListPage,
+            }),
+          },
+          {
+            path: 'transportistas/new',
+            lazy: async () => ({
+              Component: (await import('@/pages/admin/TransportistaNuevoPage')).TransportistaNuevoPage,
+            }),
+          },
+          {
+            path: 'transportistas/:id',
+            lazy: async () => ({
+              Component: (await import('@/pages/admin/TransportistaDetallePage')).TransportistaDetallePage,
+            }),
+          },
+          {
+            path: 'expirations',
+            lazy: async () => ({ Component: (await import('@/pages/admin/ExpirationsPage')).ExpirationsPage }),
+          },
+          {
+            path: 'calendar',
+            // The calendar is now a view of the expirations; old links keep working.
+            element: <Navigate to={`${ROUTES.ADMIN_EXPIRATIONS}?view=calendar`} replace />,
+          },
+          {
+            path: 'settings',
+            lazy: async () => ({ Component: (await import('@/pages/admin/SettingsPage')).SettingsPage }),
+          },
+        ],
       },
     ],
   },

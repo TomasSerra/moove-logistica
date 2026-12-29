@@ -1,212 +1,181 @@
-import { useEffect } from 'react'
-import { useForm } from 'react-hook-form'
+import type { ReactNode } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { z } from 'zod'
-import { Loader2, Save } from 'lucide-react'
+import { AlarmClock, Building2, Clock, LoaderCircle, LogOut, Palette, Save, type LucideIcon } from 'lucide-react'
+import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
-
+import { z } from 'zod'
+import { IconTile } from '@/components/common/IconTile'
+import { LoadError } from '@/components/common/LoadError'
+import { PageHeader } from '@/components/common/PageHeader'
+import { ListSkeleton } from '@/components/common/Skeleton'
+import { ThemeSwitcher } from '@/components/common/ThemeSwitcher'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { Card } from '@/components/ui/card'
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
   FormMessage,
-  FormDescription,
 } from '@/components/ui/form'
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
-import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
+import { useAuth } from '@/hooks/useAuth'
 import { useConfiguration, useUpdateConfiguration } from '@/hooks/useConfiguracion'
+import type { Configuration } from '@/types/configuracion'
+
+const days = (max: number) =>
+  z
+    .number({ error: 'Escribe una cantidad de días.' })
+    .min(1, 'Tiene que ser al menos 1 día.')
+    .max(max, `Puede ser hasta ${max} días.`)
 
 const configSchema = z.object({
-  warningDays: z.number().min(1).max(365),
-  criticalDays: z.number().min(1).max(30),
-  companyName: z.string().min(2, 'El nombre debe tener al menos 2 caracteres'),
-  publicWebEnabled: z.boolean(),
+  warningDays: days(365),
+  criticalDays: days(30),
+  companyName: z.string().trim().min(2, 'Escribe el nombre, con al menos 2 letras.'),
 })
 
 type ConfigFormValues = z.infer<typeof configSchema>
 
 export function SettingsPage() {
-  const { data: config, isLoading } = useConfiguration()
-  const updateConfig = useUpdateConfiguration()
+  const { data: config, isLoading, refetch } = useConfiguration()
+  const { userData, logout } = useAuth()
 
+  return (
+    <div className="mx-auto max-w-2xl space-y-8">
+      <PageHeader title="Configuración" />
+
+      {isLoading ? (
+        <ListSkeleton rows={4} />
+      ) : config ? (
+        <ConfigurationForm config={config} />
+      ) : (
+        <LoadError onRetry={() => void refetch()} />
+      )}
+
+      <Group title="Tu cuenta" description="Solo para ti, en este dispositivo.">
+        <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+          <RowText icon={Palette} title="Tema" />
+          <ThemeSwitcher />
+        </div>
+        <div className="flex items-center justify-between gap-4 p-4 sm:p-5">
+          <div className="min-w-0">
+            <p className="truncate font-semibold">{userData?.name}</p>
+            <p className="truncate text-sm text-muted-foreground">{userData?.email}</p>
+          </div>
+          <Button variant="secondary" onClick={() => void logout()}>
+            <LogOut />
+            Cerrar sesión
+          </Button>
+        </div>
+      </Group>
+    </div>
+  )
+}
+
+function ConfigurationForm({ config }: { config: Configuration }) {
+  const updateConfig = useUpdateConfiguration()
   const form = useForm<ConfigFormValues>({
     resolver: zodResolver(configSchema),
-    defaultValues: {
-      warningDays: 30,
-      criticalDays: 7,
-      companyName: 'Moove Logística',
-      publicWebEnabled: true,
-    },
+    mode: 'onTouched',
+    // `values` keeps the form in step with what is stored, also after saving.
+    values: config,
   })
-
-  useEffect(() => {
-    if (config) {
-      form.reset(config)
-    }
-  }, [config, form])
 
   const onSubmit = async (data: ConfigFormValues) => {
     try {
       await updateConfig.mutateAsync(data)
       toast.success('Configuración guardada')
-    } catch (error) {
-      toast.error('Error al guardar la configuración')
+    } catch {
+      toast.error('No pudimos guardar los cambios. Vuelve a intentarlo.')
     }
   }
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    )
-  }
+  const daysField = (name: 'warningDays' | 'criticalDays', icon: LucideIcon, hue: number, title: string, help: string) => (
+    <FormField
+      control={form.control}
+      name={name}
+      render={({ field }) => (
+        <FormItem className="space-y-0 p-4 sm:p-5">
+          <div className="flex items-center gap-3 sm:gap-4">
+            <IconTile icon={icon} hue={hue} size="sm" />
+            <div className="min-w-0 flex-1">
+              <FormLabel className="text-[0.9375rem] font-semibold">{title}</FormLabel>
+              <FormDescription>{help}</FormDescription>
+            </div>
+            <div className="flex shrink-0 items-center gap-2 text-sm text-muted-foreground">
+              <FormControl>
+                <Input
+                  type="number"
+                  inputMode="numeric"
+                  className="!w-16 px-2 text-center tabular-nums sm:!w-20"
+                  {...field}
+                  value={Number.isNaN(field.value) ? '' : field.value}
+                  onChange={(event) => field.onChange(event.target.valueAsNumber)}
+                />
+              </FormControl>
+              días
+            </div>
+          </div>
+          <FormMessage className="pt-2 text-right" />
+        </FormItem>
+      )}
+    />
+  )
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold">Configuración</h1>
-        <p className="text-muted-foreground">
-          Ajusta las preferencias del sistema
-        </p>
-      </div>
-
-      <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-          {/* Alertas de vencimiento */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Alertas de Vencimiento</CardTitle>
-              <CardDescription>
-                Configura cuándo se muestran las alertas de documentos próximos a vencer
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <FormField
-                  control={form.control}
-                  name="warningDays"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Días para alerta temprana</FormLabel>
-                      <FormControl>
-                        <Input
-                          type="number"
-                          {...field}
-                          onChange={(e) => field.onChange(Number(e.target.value))}
-                        />
-                      </FormControl>
-                      <FormDescription>
-                        Documentos que vencen dentro de estos días se marcan como "Por vencer"
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="criticalDays"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Días para alerta crítica</FormLabel>
-                      <FormControl>
-                        <Input
-                          type="number"
-                          {...field}
-                          onChange={(e) => field.onChange(Number(e.target.value))}
-                        />
-                      </FormControl>
-                      <FormDescription>
-                        Documentos que vencen dentro de estos días se marcan como "Crítico"
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Datos de la empresa */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Datos de la Empresa</CardTitle>
-              <CardDescription>
-                Información que se muestra en la web pública y PDFs
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <FormField
-                control={form.control}
-                name="companyName"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Nombre de la empresa</FormLabel>
-                    <FormControl>
-                      <Input {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </CardContent>
-          </Card>
-
-          {/* Web pública */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Web Pública</CardTitle>
-              <CardDescription>
-                Configuración de acceso público
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <FormField
-                control={form.control}
-                name="publicWebEnabled"
-                render={({ field }) => (
-                  <FormItem className="flex flex-row items-start space-x-3 space-y-0">
-                    <FormControl>
-                      <Checkbox
-                        checked={field.value}
-                        onCheckedChange={field.onChange}
-                      />
-                    </FormControl>
-                    <div className="space-y-1 leading-none">
-                      <FormLabel>Habilitar web pública</FormLabel>
-                      <FormDescription>
-                        Permite que los clientes vean la lista de transportistas activos
-                      </FormDescription>
-                    </div>
-                  </FormItem>
-                )}
-              />
-            </CardContent>
-          </Card>
-
-          {/* Submit */}
-          <div className="flex justify-end">
-            <Button type="submit" disabled={updateConfig.isPending}>
-              {updateConfig.isPending ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Guardando...
-                </>
-              ) : (
-                <>
-                  <Save className="mr-2 h-4 w-4" />
-                  Guardar Configuración
-                </>
-              )}
+    <Form {...form}>
+      <form onSubmit={form.handleSubmit(onSubmit)} noValidate>
+        <Group title="Empresa y alertas" description="Se aplica a todas las personas que usan el panel.">
+          {daysField('warningDays', Clock, 44, 'Por vencer', 'Con cuánta anticipación avisar.')}
+          {daysField('criticalDays', AlarmClock, 22, 'Crítico', 'Desde cuándo es urgente.')}
+          <FormField
+            control={form.control}
+            name="companyName"
+            render={({ field }) => (
+              <FormItem className="p-4 sm:p-5">
+                <div className="flex items-center gap-4 max-sm:flex-wrap">
+                  <IconTile icon={Building2} size="sm" variant="flat" />
+                  <FormLabel className="flex-1 text-[0.9375rem] font-semibold">Nombre de la empresa</FormLabel>
+                  <FormControl>
+                    <Input autoComplete="organization" className="sm:!w-72" {...field} />
+                  </FormControl>
+                </div>
+                <FormMessage className="sm:text-right" />
+              </FormItem>
+            )}
+          />
+          <div className="flex justify-end p-4 sm:p-5">
+            <Button type="submit" className="max-sm:w-full" disabled={updateConfig.isPending || !form.formState.isDirty}>
+              {updateConfig.isPending ? <LoaderCircle className="animate-spin" /> : <Save />}
+              {updateConfig.isPending ? 'Guardando…' : 'Guardar cambios'}
             </Button>
           </div>
-        </form>
-      </Form>
-    </div>
+        </Group>
+      </form>
+    </Form>
+  )
+}
+
+function Group({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+  return (
+    <section>
+      <div className="mb-3 px-1">
+        <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+        <p className="text-sm text-muted-foreground">{description}</p>
+      </div>
+      <Card className="divide-y divide-border/60">{children}</Card>
+    </section>
+  )
+}
+
+function RowText({ icon, title }: { icon: LucideIcon; title: string }) {
+  return (
+    <span className="flex items-center gap-4 font-semibold">
+      <IconTile icon={icon} size="sm" variant="flat" />
+      {title}
+    </span>
   )
 }

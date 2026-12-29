@@ -5,53 +5,27 @@ import {
   View,
   StyleSheet,
   Image,
+  Path,
+  Svg,
   pdf,
 } from '@react-pdf/renderer'
-import { ref, getBlob } from 'firebase/storage'
-import { storage } from '@/config/firebase'
+import { LOGO_PATHS, LOGO_VIEW_BOX, type LogoTone } from '@/components/brand/logo-paths'
 import type { Transportista } from '@/types/transportista'
 import { formatDate, getExpirationStatus } from './date-utils'
+import { downloadFileByUrl } from './firebase/storage'
+import { getTransportistaStatus, getTransportistaStatusLabel } from './utils'
 
-// Helper to extract storage path from download URL
-function getPathFromUrl(url: string): string | null {
-  try {
-    const match = url.match(/\/o\/(.+?)\?/)
-    if (match) {
-      return decodeURIComponent(match[1])
-    }
-    return null
-  } catch {
-    return null
-  }
-}
-
-// Helper function to convert image URL to base64 using Firebase Storage SDK
 async function urlToBase64(url: string): Promise<string | null> {
   try {
-    // Try to get the blob using Firebase Storage SDK
-    const path = getPathFromUrl(url)
-    if (path) {
-      const storageRef = ref(storage, path)
-      const blob = await getBlob(storageRef)
-      return new Promise((resolve) => {
-        const reader = new FileReader()
-        reader.onloadend = () => resolve(reader.result as string)
-        reader.onerror = () => resolve(null)
-        reader.readAsDataURL(blob)
-      })
-    }
-
-    // Fallback: try direct fetch
-    const response = await fetch(url)
-    const blob = await response.blob()
-    return new Promise((resolve) => {
+    const file = await downloadFileByUrl(url)
+    return await new Promise((resolve) => {
       const reader = new FileReader()
-      reader.onloadend = () => resolve(reader.result as string)
+      reader.onloadend = () => resolve(reader.result as string | null)
       reader.onerror = () => resolve(null)
-      reader.readAsDataURL(blob)
+      reader.readAsDataURL(file)
     })
   } catch (error) {
-    console.error('Error converting image to base64:', error)
+    console.error('Error loading image:', error)
     return null
   }
 }
@@ -74,7 +48,7 @@ interface ProcessedImages {
   vehicleImages: (string | null)[]
 }
 
-async function processImages(transportista: Transportista): Promise<ProcessedImages> {
+async function processImages(transportista: Transportista): Promise<{ images: ProcessedImages; failed: number }> {
   const promises: Promise<string | null>[] = []
 
   // Collect all image URLs to process
@@ -113,7 +87,10 @@ async function processImages(transportista: Transportista): Promise<ProcessedIma
     Promise.all(vehicleImagePromises)
   ])
 
-  return {
+  const failed =
+    urls.filter((url, index) => url && !mainResults[index]).length + vehicleResults.filter((image) => !image).length
+
+  const images = {
     photoUrl: mainResults[0],
     idFrontUrl: mainResults[1],
     idBackUrl: mainResults[2],
@@ -129,6 +106,15 @@ async function processImages(transportista: Transportista): Promise<ProcessedIma
     disinfectionCertUrl: mainResults[12],
     vehicleImages: vehicleResults,
   }
+  return { images, failed }
+}
+
+// The PDF is always white paper: same colors as the logo in the light theme.
+const LOGO_COLORS: Record<LogoTone, string> = {
+  ink: '#161a14',
+  lime: '#8ccb3a',
+  face: '#a5dd58',
+  tagline: '#5b625a',
 }
 
 const styles = StyleSheet.create({
@@ -151,6 +137,11 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#161616',
     marginBottom: 5,
+  },
+  logo: {
+    width: 152,
+    height: 44,
+    marginBottom: 8,
   },
   subtitle: {
     fontSize: 14,
@@ -220,6 +211,7 @@ const styles = StyleSheet.create({
     width: 70,
     height: 70,
     borderRadius: 35,
+    objectFit: 'cover',
     marginRight: 15,
   },
   profileHeader: {
@@ -258,12 +250,16 @@ const styles = StyleSheet.create({
     color: '#161616',
     marginBottom: 5,
   },
+  // Heights follow the shape of each document at the width of the column.
   documentImage: {
     width: '100%',
-    height: 100,
+    height: 150,
     objectFit: 'contain',
     marginBottom: 5,
     backgroundColor: '#f9f9f9',
+  },
+  pageImage: {
+    height: 270,
   },
   documentInfo: {
     fontSize: 8,
@@ -276,7 +272,7 @@ const styles = StyleSheet.create({
   },
   vehicleImage: {
     width: '31%',
-    height: 60,
+    height: 124,
     objectFit: 'cover',
     borderRadius: 3,
   },
@@ -343,7 +339,11 @@ function TransportistaPDF({ transportista, images }: TransportistaPDFProps) {
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.headerText}>
-            <Text style={styles.title}>Moove Logística</Text>
+            <Svg style={styles.logo} viewBox={LOGO_VIEW_BOX}>
+              {LOGO_PATHS.map(({ tone, d }) => (
+                <Path key={d} d={d} fill={LOGO_COLORS[tone]} />
+              ))}
+            </Svg>
             <Text style={styles.subtitle}>Ficha del Transportista</Text>
           </View>
         </View>
@@ -379,7 +379,7 @@ function TransportistaPDF({ transportista, images }: TransportistaPDFProps) {
           <View style={styles.row}>
             <Text style={styles.label}>Estado:</Text>
             <Text style={styles.value}>
-              {transportista.active ? 'Activo' : 'Inactivo'}
+              {getTransportistaStatusLabel(getTransportistaStatus(transportista))}
             </Text>
           </View>
         </View>
@@ -453,7 +453,7 @@ function TransportistaPDF({ transportista, images }: TransportistaPDFProps) {
 
         <View style={styles.documentGrid}>
           {images.idFrontUrl && (
-            <View style={styles.documentCard}>
+            <View style={styles.documentCard} wrap={false}>
               <Text style={styles.documentTitle}>DNI - Frente</Text>
               <Image
                 style={styles.documentImage}
@@ -466,7 +466,7 @@ function TransportistaPDF({ transportista, images }: TransportistaPDFProps) {
           )}
 
           {images.idBackUrl && (
-            <View style={styles.documentCard}>
+            <View style={styles.documentCard} wrap={false}>
               <Text style={styles.documentTitle}>DNI - Dorso</Text>
               <Image
                 style={styles.documentImage}
@@ -476,7 +476,7 @@ function TransportistaPDF({ transportista, images }: TransportistaPDFProps) {
           )}
 
           {images.driverLicenseUrl && (
-            <View style={styles.documentCard}>
+            <View style={styles.documentCard} wrap={false}>
               <Text style={styles.documentTitle}>Registro de Conducir - Frente</Text>
               <Image
                 style={styles.documentImage}
@@ -491,7 +491,7 @@ function TransportistaPDF({ transportista, images }: TransportistaPDFProps) {
           )}
 
           {images.driverLicenseBackUrl && (
-            <View style={styles.documentCard}>
+            <View style={styles.documentCard} wrap={false}>
               <Text style={styles.documentTitle}>Registro de Conducir - Dorso</Text>
               <Image
                 style={styles.documentImage}
@@ -520,7 +520,7 @@ function TransportistaPDF({ transportista, images }: TransportistaPDFProps) {
 
         <View style={styles.documentGrid}>
           {images.vehicleRegistrationUrl && (
-            <View style={styles.documentCard}>
+            <View style={styles.documentCard} wrap={false}>
               <Text style={styles.documentTitle}>Cédula Verde - Frente</Text>
               <Image
                 style={styles.documentImage}
@@ -530,7 +530,7 @@ function TransportistaPDF({ transportista, images }: TransportistaPDFProps) {
           )}
 
           {images.vehicleRegistrationBackUrl && (
-            <View style={styles.documentCard}>
+            <View style={styles.documentCard} wrap={false}>
               <Text style={styles.documentTitle}>Cédula Verde - Dorso</Text>
               <Image
                 style={styles.documentImage}
@@ -540,10 +540,10 @@ function TransportistaPDF({ transportista, images }: TransportistaPDFProps) {
           )}
 
           {images.vehicleInspectionUrl && (
-            <View style={styles.documentCard}>
+            <View style={styles.documentCard} wrap={false}>
               <Text style={styles.documentTitle}>VTV</Text>
               <Image
-                style={styles.documentImage}
+                style={[styles.documentImage, styles.pageImage]}
                 src={images.vehicleInspectionUrl}
               />
               {transportista.vehicleInspection?.expirationDate && (
@@ -555,10 +555,10 @@ function TransportistaPDF({ transportista, images }: TransportistaPDFProps) {
           )}
 
           {images.insurancePolicyUrl && (
-            <View style={styles.documentCard}>
+            <View style={styles.documentCard} wrap={false}>
               <Text style={styles.documentTitle}>Póliza de Seguro</Text>
               <Image
-                style={styles.documentImage}
+                style={[styles.documentImage, styles.pageImage]}
                 src={images.insurancePolicyUrl}
               />
               {transportista.insurancePolicy?.expirationDate && (
@@ -589,10 +589,10 @@ function TransportistaPDF({ transportista, images }: TransportistaPDFProps) {
 
         <View style={styles.documentGrid}>
           {images.senasaUrl && (
-            <View style={styles.documentCard}>
+            <View style={styles.documentCard} wrap={false}>
               <Text style={styles.documentTitle}>SENASA</Text>
               <Image
-                style={styles.documentImage}
+                style={[styles.documentImage, styles.pageImage]}
                 src={images.senasaUrl}
               />
               {transportista.senasa?.expirationDate && (
@@ -604,7 +604,7 @@ function TransportistaPDF({ transportista, images }: TransportistaPDFProps) {
           )}
 
           {images.healthCardUrl && (
-            <View style={styles.documentCard}>
+            <View style={styles.documentCard} wrap={false}>
               <Text style={styles.documentTitle}>Libreta Sanitaria</Text>
               <Image
                 style={styles.documentImage}
@@ -619,10 +619,10 @@ function TransportistaPDF({ transportista, images }: TransportistaPDFProps) {
           )}
 
           {images.municipalPermitUrl && (
-            <View style={styles.documentCard}>
+            <View style={styles.documentCard} wrap={false}>
               <Text style={styles.documentTitle}>Habilitación Municipal</Text>
               <Image
-                style={styles.documentImage}
+                style={[styles.documentImage, styles.pageImage]}
                 src={images.municipalPermitUrl}
               />
               {transportista.municipalPermit?.expirationDate && (
@@ -634,10 +634,10 @@ function TransportistaPDF({ transportista, images }: TransportistaPDFProps) {
           )}
 
           {images.disinfectionCertUrl && (
-            <View style={styles.documentCard}>
+            <View style={styles.documentCard} wrap={false}>
               <Text style={styles.documentTitle}>Certificado de Desinfección</Text>
               <Image
-                style={styles.documentImage}
+                style={[styles.documentImage, styles.pageImage]}
                 src={images.disinfectionCertUrl}
               />
               {transportista.disinfectionCert?.expirationDate && (
@@ -694,14 +694,15 @@ function TransportistaPDF({ transportista, images }: TransportistaPDFProps) {
   )
 }
 
+/** `failed` counts the files that could not be downloaded and are missing from the PDF. */
 export async function generateTransportistaPDF(
   transportista: Transportista
-): Promise<Blob> {
+): Promise<{ blob: Blob; failed: number }> {
   // Pre-process images to base64 to avoid CORS issues
-  const images = await processImages(transportista)
+  const { images, failed } = await processImages(transportista)
   const doc = <TransportistaPDF transportista={transportista} images={images} />
   const blob = await pdf(doc).toBlob()
-  return blob
+  return { blob, failed }
 }
 
 export function downloadPDF(blob: Blob, filename: string): void {

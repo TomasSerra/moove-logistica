@@ -3,14 +3,30 @@ service firebase.storage {
   match /b/{bucket}/o {
     function isAdmin() {
       return request.auth != null &&
-             firestore.exists(/databases/(default)/documents/users/$(request.auth.uid));
+             firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.active == true;
     }
 
-    match /transportistas/{transportistaId}/{allPaths=**} {
-      allow read: if true;
-      allow write: if isAdmin() ||
-                      (request.resource.size < 10 * 1024 * 1024 &&
-                       request.resource.contentType.matches('image/.*|application/pdf'));
+    // Same check as in firestore.rules: a carrier who entered through their form link
+    function isCarrier(id) {
+      return request.auth != null &&
+             request.auth.token.get('carrierId', '') == id &&
+             carrierHasAccess(firestore.get(/databases/(default)/documents/transportistas/$(id)).data);
+    }
+
+    function carrierHasAccess(carrier) {
+      return carrier.active == true && carrier.uniqueLink == request.auth.token.get('formLink', '');
+    }
+
+    match /transportistas/{transportistaId}/{fileName} {
+      allow get: if isCarrier(transportistaId) || isAdmin();
+      allow list, update: if isAdmin();
+      // `resource == null`: a carrier adds files, never overwrites one
+      allow create: if (isCarrier(transportistaId) &&
+                        resource == null &&
+                        request.resource.size <= 10 * 1024 * 1024 &&
+                        request.resource.contentType.matches('image/(jpeg|png|webp)|application/pdf')) ||
+                       isAdmin();
+      allow delete: if isCarrier(transportistaId) || isAdmin();
     }
   }
 }

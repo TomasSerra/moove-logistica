@@ -1,8 +1,8 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { adminConnection } from '@/config/firebase'
 import {
   getTransportistas,
   getTransportistaById,
-  getTransportistaByUniqueLink,
   createTransportista,
   updateTransportista,
   deleteTransportista,
@@ -14,13 +14,12 @@ import type { DocumentData } from 'firebase/firestore'
 const QUERY_KEYS = {
   transportistas: ['transportistas'] as const,
   transportista: (id: string) => ['transportista', id] as const,
-  transportistaByLink: (link: string) => ['transportista', 'link', link] as const,
 }
 
-export function useTransportistas(onlyActive = false) {
+export function useTransportistas() {
   return useQuery({
-    queryKey: [...QUERY_KEYS.transportistas, { onlyActive }],
-    queryFn: () => getTransportistas(onlyActive),
+    queryKey: QUERY_KEYS.transportistas,
+    queryFn: getTransportistas,
   })
 }
 
@@ -29,14 +28,6 @@ export function useTransportista(id: string | undefined) {
     queryKey: QUERY_KEYS.transportista(id || ''),
     queryFn: () => getTransportistaById(id!),
     enabled: !!id,
-  })
-}
-
-export function useTransportistaByUniqueLink(uniqueLink: string | undefined) {
-  return useQuery({
-    queryKey: QUERY_KEYS.transportistaByLink(uniqueLink || ''),
-    queryFn: () => getTransportistaByUniqueLink(uniqueLink!),
-    enabled: !!uniqueLink,
   })
 }
 
@@ -52,20 +43,15 @@ export function useCreateTransportista() {
   })
 }
 
-export function useUpdateTransportista() {
+export function useUpdateTransportista(connection = adminConnection) {
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: Partial<DocumentData> }) =>
-      updateTransportista(id, data),
+      updateTransportista(id, data, connection),
     onSuccess: (_, { id }) => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.transportistas })
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.transportista(id) })
-      // Also invalidate transportistaByLink queries (used by public form)
-      queryClient.invalidateQueries({
-        predicate: (query) =>
-          query.queryKey[0] === 'transportista' && query.queryKey[1] === 'link',
-      })
     },
   })
 }

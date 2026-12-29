@@ -1,40 +1,41 @@
-import { useNavigate } from 'react-router-dom'
-import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { z } from 'zod'
-import { ArrowLeft, Loader2 } from 'lucide-react'
+import { ArrowRight, LoaderCircle } from 'lucide-react'
+import { useForm } from 'react-hook-form'
+import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
-
+import { z } from 'zod'
+import { PageHeader } from '@/components/common/PageHeader'
+import { PhoneInput } from '@/components/common/PhoneInput'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { Card } from '@/components/ui/card'
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
   FormMessage,
-  FormDescription,
 } from '@/components/ui/form'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { useCreateTransportista } from '@/hooks/useTransportistas'
-import { useAuth } from '@/hooks/useAuth'
+import { Input } from '@/components/ui/input'
 import { ROUTES } from '@/config/constants'
+import { useAuth } from '@/hooks/useAuth'
+import { useCreateTransportista } from '@/hooks/useTransportistas'
+import { normalizeIdNumber } from '@/lib/documents'
+import { getIdNumberError } from '@/lib/id-number'
+import { getPhoneError } from '@/lib/phone'
 
 const transportistaSchema = z.object({
-  firstName: z.string().min(2, 'El nombre debe tener al menos 2 caracteres'),
-  lastName: z.string().min(2, 'El apellido debe tener al menos 2 caracteres'),
-  idNumber: z
-    .string()
-    .min(7, 'El DNI debe tener al menos 7 caracteres')
-    .max(10, 'El DNI no puede tener más de 10 caracteres'),
-  phone: z
-    .string()
-    .min(10, 'El número debe tener al menos 10 dígitos')
-    .max(15, 'El número no puede tener más de 15 dígitos')
-    .regex(/^\d+$/, 'Solo números, sin espacios ni guiones')
-    .optional()
-    .or(z.literal('')),
+  firstName: z.string().trim().min(2, 'Escribe el nombre, con al menos 2 letras.'),
+  lastName: z.string().trim().min(2, 'Escribe el apellido, con al menos 2 letras.'),
+  idNumber: z.string().superRefine((idNumber, context) => {
+    const message = getIdNumberError(idNumber)
+    if (message) context.addIssue({ code: 'custom', message })
+  }),
+  phone: z.string().superRefine((phone, context) => {
+    const message = getPhoneError(phone)
+    if (message) context.addIssue({ code: 'custom', message })
+  }),
 })
 
 type TransportistaFormValues = z.infer<typeof transportistaSchema>
@@ -46,154 +47,115 @@ export function TransportistaNuevoPage() {
 
   const form = useForm<TransportistaFormValues>({
     resolver: zodResolver(transportistaSchema),
-    defaultValues: {
-      firstName: '',
-      lastName: '',
-      idNumber: '',
-      phone: '',
-    },
+    mode: 'onTouched',
+    defaultValues: { firstName: '', lastName: '', idNumber: '', phone: '' },
   })
 
   const onSubmit = async (data: TransportistaFormValues) => {
     if (!user) return
-
     try {
-      const id = await createTransportista.mutateAsync({
-        data,
-        userId: user.uid,
-      })
-      toast.success('Transportista creado exitosamente')
-      navigate(`${ROUTES.ADMIN_TRANSPORTISTAS}/${id}`)
-    } catch (error) {
-      toast.error('Error al crear el transportista')
+      const id = await createTransportista.mutateAsync({ data, userId: user.uid })
+      toast.success('Transportista creado', { description: 'Copia su link y envíaselo para que cargue los documentos.' })
+      navigate(`${ROUTES.ADMIN_TRANSPORTISTAS}/${id}`, { viewTransition: true })
+    } catch {
+      toast.error('No pudimos crear el transportista. Vuelve a intentarlo.')
     }
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center gap-4">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => navigate(ROUTES.ADMIN_TRANSPORTISTAS)}
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <div>
-          <h1 className="text-3xl font-bold">Nuevo Transportista</h1>
-          <p className="text-muted-foreground">
-            Registra un nuevo transportista en el sistema
-          </p>
-        </div>
-      </div>
+    <div className="mx-auto max-w-2xl space-y-6">
+      <PageHeader
+        title="Nuevo transportista"
+        description="Con estos datos generamos el link para que cargue su documentación."
+        back={{ to: ROUTES.ADMIN_TRANSPORTISTAS, label: 'Transportistas' }}
+      />
 
-      {/* Form */}
-      <Card className="max-w-2xl">
-        <CardHeader>
-          <CardTitle>Datos Personales</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <FormField
-                  control={form.control}
-                  name="firstName"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Nombre</FormLabel>
-                      <FormControl>
-                        <Input placeholder="Juan" {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="lastName"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Apellido</FormLabel>
-                      <FormControl>
-                        <Input placeholder="Pérez" {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
-
+      <Form {...form}>
+        <form onSubmit={form.handleSubmit(onSubmit)} noValidate>
+          <Card className="space-y-5 p-5 sm:p-7">
+            <div className="grid gap-5 sm:grid-cols-2">
               <FormField
                 control={form.control}
-                name="idNumber"
+                name="firstName"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>DNI</FormLabel>
+                    <FormLabel>Nombre</FormLabel>
                     <FormControl>
-                      <Input placeholder="12345678" {...field} />
+                      <Input autoComplete="off" autoCapitalize="words" {...field} />
                     </FormControl>
-                    <FormDescription>
-                      Número de documento sin puntos ni espacios
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
               />
-
               <FormField
                 control={form.control}
-                name="phone"
+                name="lastName"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Celular</FormLabel>
+                    <FormLabel>Apellido</FormLabel>
                     <FormControl>
-                      <div className="flex">
-                        <span className="inline-flex items-center px-3 rounded-l-md border border-r-0 border-input bg-muted text-muted-foreground text-sm">
-                          +54
-                        </span>
-                        <Input
-                          placeholder="1123456789"
-                          className="rounded-l-none"
-                          {...field}
-                        />
-                      </div>
+                      <Input autoComplete="off" autoCapitalize="words" {...field} />
                     </FormControl>
-                    <FormDescription>
-                      Número de celular sin el 0 ni el 15
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
               />
+            </div>
+            <FormField
+              control={form.control}
+              name="idNumber"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>DNI</FormLabel>
+                  <FormControl>
+                    <Input
+                      inputMode="numeric"
+                      autoComplete="off"
+                      className="tabular-nums"
+                      {...field}
+                      onChange={(event) => field.onChange(normalizeIdNumber(event.target.value))}
+                    />
+                  </FormControl>
+                  <FormDescription>El transportista lo usa para entrar a su formulario.</FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="phone"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>
+                    Celular <span className="font-normal text-muted-foreground">(opcional)</span>
+                  </FormLabel>
+                  <FormControl>
+                    <PhoneInput
+                      autoComplete="off"
+                      {...field}
+                      onChange={(event) => field.onChange(event.target.value.replace(/\D/g, ''))}
+                    />
+                  </FormControl>
+                  <FormDescription>Sin el 0 ni el 15.</FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </Card>
 
-              <div className="flex gap-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => navigate(ROUTES.ADMIN_TRANSPORTISTAS)}
-                >
-                  Cancelar
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={createTransportista.isPending}
-                >
-                  {createTransportista.isPending ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Creando...
-                    </>
-                  ) : (
-                    'Crear Transportista'
-                  )}
-                </Button>
-              </div>
-            </form>
-          </Form>
-        </CardContent>
-      </Card>
+          <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <Button asChild variant="ghost" size="lg">
+              <Link to={ROUTES.ADMIN_TRANSPORTISTAS} viewTransition>
+                Cancelar
+              </Link>
+            </Button>
+            <Button type="submit" size="lg" disabled={createTransportista.isPending}>
+              {createTransportista.isPending ? 'Creando…' : 'Crear transportista'}
+              {createTransportista.isPending ? <LoaderCircle className="animate-spin" /> : <ArrowRight />}
+            </Button>
+          </div>
+        </form>
+      </Form>
     </div>
   )
 }

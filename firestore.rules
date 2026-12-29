@@ -11,15 +11,80 @@ service cloud.firestore {
              get(/databases/$(database)/documents/users/$(request.auth.uid)).data.active == true;
     }
 
-    // Transportistas: Admin full access, public read-only for active ones
+    // A carrier who entered through their form link. The openForm function issues these
+    // claims after checking the link and the ID number.
+    // Deactivating the carrier or replacing the link ends the session.
+    function isCarrier(id) {
+      return isAuthenticated() &&
+             request.auth.token.get('carrierId', '') == id &&
+             resource.data.active == true &&
+             request.auth.token.get('formLink', '') == resource.data.uniqueLink;
+    }
+
+    // Download URL of a file in the carrier's own Storage folder. The local address is the
+    // Storage emulator's; in production it leads nowhere.
+    function fileUrl(id) {
+      return '(https://firebasestorage[.]googleapis[.]com|http://127[.]0[.]0[.]1:9199)/v0/b/[^/,]+/o/transportistas%2F' + id + '%2F[^/,]+';
+    }
+
+    // The key is unchanged, or holds one of the carrier's own files
+    function validFile(id, changed, data, key) {
+      return !(key in changed) || data[key].matches(fileUrl(id));
+    }
+
+    // `keys` are the only ones the form may change inside this document
+    function validKeys(id, field, keys) {
+      let data = request.resource.data[field];
+      let changed = data.diff(resource.data.get(field, {})).affectedKeys();
+      return changed.hasOnly(keys) &&
+             validFile(id, changed, data, 'url') &&
+             validFile(id, changed, data, 'frontUrl') &&
+             validFile(id, changed, data, 'backUrl') &&
+             (!('expirationDate' in changed) || data.expirationDate == null || data.expirationDate is timestamp);
+    }
+
+    function validDocument(id, changed, field, keys) {
+      return !(field in changed) || validKeys(id, field, keys);
+    }
+
+    function validGallery(id, changed) {
+      let gallery = request.resource.data.get('vehicleImages', {});
+      return !('vehicleImages' in changed) ||
+             (gallery.keys().hasOnly(['urls']) &&
+              gallery.urls is list &&
+              gallery.urls.size() <= 10 &&
+              gallery.urls.join(',').matches('(' + fileUrl(id) + '(,|$))*'));
+    }
+
+    // Lists what a carrier may change, so any field added later starts out protected
+    function onlyDocuments(id) {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let dated = ['url', 'expirationDate'];
+      return changed.hasOnly([
+               'photoUrl', 'idDocument', 'driverLicense', 'vehicleInspection', 'insurancePolicy',
+               'vehicleRegistration', 'senasa', 'healthCard', 'municipalPermit', 'disinfectionCert',
+               'vehicleImages', 'updatedAt'
+             ]) &&
+             request.resource.data.updatedAt == request.time &&
+             (!('photoUrl' in changed) || request.resource.data.photoUrl.matches(fileUrl(id))) &&
+             // Only the photos: the ID number is what verifies the carrier
+             validDocument(id, changed, 'idDocument', ['frontUrl', 'backUrl']) &&
+             validDocument(id, changed, 'driverLicense', ['url', 'backUrl', 'expirationDate']) &&
+             validDocument(id, changed, 'vehicleRegistration', ['url', 'backUrl']) &&
+             validDocument(id, changed, 'vehicleInspection', dated) &&
+             validDocument(id, changed, 'insurancePolicy', dated) &&
+             validDocument(id, changed, 'senasa', dated) &&
+             validDocument(id, changed, 'healthCard', dated) &&
+             validDocument(id, changed, 'municipalPermit', dated) &&
+             validDocument(id, changed, 'disinfectionCert', dated) &&
+             validGallery(id, changed);
+    }
+
+    // Transportistas: admins, and each carrier only their own documents
     match /transportistas/{id} {
-      allow read: if isAdmin() || resource.data.active == true;
-      allow create, update: if isAdmin();
-      allow delete: if isAdmin();
-      // Public update via form (documents only, not personal data)
-      allow update: if resource.data.active == true &&
-                       !request.resource.data.diff(resource.data).affectedKeys()
-                         .hasAny(['firstName', 'lastName', 'idDocument', 'uniqueLink', 'active', 'createdBy']);
+      allow get: if isCarrier(id) || isAdmin();
+      allow list, create, delete: if isAdmin();
+      allow update: if (isCarrier(id) && onlyDocuments(id)) || isAdmin();
     }
 
     // Users: Admin only
@@ -28,10 +93,11 @@ service cloud.firestore {
       allow write: if false; // Only from Firebase Console
     }
 
-    // Configuration: Admin reads, only superadmin writes
+    // Configuration: Admin only
     match /configuration/{docId} {
-      allow read: if true;
-      allow write: if isAdmin();
+      allow read, write: if isAdmin();
     }
+
+    // formAttempts has no rule on purpose: only the openForm function uses it
   }
 }

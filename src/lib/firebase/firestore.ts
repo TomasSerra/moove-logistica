@@ -8,13 +8,11 @@ import {
   deleteDoc,
   setDoc,
   query,
-  where,
   orderBy,
   serverTimestamp,
   type DocumentData,
-  type QueryConstraint,
 } from 'firebase/firestore'
-import { db } from '@/config/firebase'
+import { adminConnection, db } from '@/config/firebase'
 import { COLLECTION_NAMES } from '@/config/constants'
 import type { Transportista, TransportistaFormData } from '@/types/transportista'
 import type { Configuration } from '@/types/configuracion'
@@ -22,16 +20,8 @@ import { v4 as uuidv4 } from 'uuid'
 import { deleteAllTransportistaFiles } from './storage'
 
 // Transportistas
-export async function getTransportistas(
-  onlyActive = false
-): Promise<Transportista[]> {
-  const constraints: QueryConstraint[] = [orderBy('firstName', 'asc')]
-
-  if (onlyActive) {
-    constraints.unshift(where('active', '==', true))
-  }
-
-  const q = query(collection(db, COLLECTION_NAMES.TRANSPORTISTAS), ...constraints)
+export async function getTransportistas(): Promise<Transportista[]> {
+  const q = query(collection(db, COLLECTION_NAMES.TRANSPORTISTAS), orderBy('firstName', 'asc'))
   const snapshot = await getDocs(q)
 
   return snapshot.docs.map(
@@ -40,9 +30,10 @@ export async function getTransportistas(
 }
 
 export async function getTransportistaById(
-  id: string
+  id: string,
+  connection = adminConnection
 ): Promise<Transportista | null> {
-  const docRef = doc(db, COLLECTION_NAMES.TRANSPORTISTAS, id)
+  const docRef = doc(connection.db, COLLECTION_NAMES.TRANSPORTISTAS, id)
   const docSnap = await getDoc(docRef)
 
   if (docSnap.exists()) {
@@ -50,22 +41,6 @@ export async function getTransportistaById(
   }
 
   return null
-}
-
-export async function getTransportistaByUniqueLink(
-  uniqueLink: string
-): Promise<Transportista | null> {
-  const q = query(
-    collection(db, COLLECTION_NAMES.TRANSPORTISTAS),
-    where('uniqueLink', '==', uniqueLink),
-    where('active', '==', true)
-  )
-  const snapshot = await getDocs(q)
-
-  if (snapshot.empty) return null
-
-  const doc = snapshot.docs[0]
-  return { id: doc.id, ...doc.data() } as Transportista
 }
 
 export async function createTransportista(
@@ -97,9 +72,10 @@ export async function createTransportista(
 
 export async function updateTransportista(
   id: string,
-  data: Partial<DocumentData>
+  data: Partial<DocumentData>,
+  connection = adminConnection
 ): Promise<void> {
-  const docRef = doc(db, COLLECTION_NAMES.TRANSPORTISTAS, id)
+  const docRef = doc(connection.db, COLLECTION_NAMES.TRANSPORTISTAS, id)
   await updateDoc(docRef, {
     ...data,
     updatedAt: serverTimestamp(),

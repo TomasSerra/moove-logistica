@@ -2,56 +2,34 @@ import { useMemo } from 'react'
 import { useTransportistas } from './useTransportistas'
 import { useConfiguration } from './useConfiguracion'
 import type { Expiration, Transportista } from '@/types/transportista'
-import {
-  getDaysUntilExpiration,
-  getExpirationStatus,
-  timestampToDate,
-} from '@/lib/date-utils'
-import { DOCUMENT_LABELS } from '@/config/constants'
-import type { Timestamp } from 'firebase/firestore'
-
-interface DocumentWithDate {
-  expirationDate: Timestamp
-}
+import { DOCUMENTS } from '@/config/documents'
+import { getDaysUntilExpiration, getExpirationStatus, timestampToDate } from '@/lib/date-utils'
+import { getExpiration, readPath } from '@/lib/documents'
 
 function extractExpirations(
   transportista: Transportista,
   warningDays: number,
   criticalDays: number
 ): Expiration[] {
-  const expirations: Expiration[] = []
+  return DOCUMENTS.flatMap((definition) => {
+    const expiration = getExpiration(definition, (path) => readPath(transportista, path))
+    const expirationDate = timestampToDate(expiration)
+    if (!expirationDate) return []
 
-  const documentsWithDate: Record<string, DocumentWithDate | undefined> = {
-    driver_license: transportista.driverLicense,
-    vehicle_inspection: transportista.vehicleInspection,
-    insurance_policy: transportista.insurancePolicy,
-    senasa: transportista.senasa,
-    health_card: transportista.healthCard,
-    municipal_permit: transportista.municipalPermit,
-    disinfection_cert: transportista.disinfectionCert,
-  }
-
-  Object.entries(documentsWithDate).forEach(([type, doc]) => {
-    if (doc?.expirationDate) {
-      const dateObj = timestampToDate(doc.expirationDate)
-      if (dateObj) {
-        expirations.push({
-          transportistaId: transportista.id,
-          transportistaName: `${transportista.firstName} ${transportista.lastName}`,
-          documentType: DOCUMENT_LABELS[type] || type,
-          expirationDate: dateObj,
-          daysRemaining: getDaysUntilExpiration(doc.expirationDate),
-          status: getExpirationStatus(doc.expirationDate, warningDays, criticalDays),
-        })
-      }
+    return {
+      transportistaId: transportista.id,
+      transportistaName: `${transportista.firstName} ${transportista.lastName}`,
+      documentKey: definition.key,
+      documentType: definition.label,
+      expirationDate,
+      daysRemaining: getDaysUntilExpiration(expiration),
+      status: getExpirationStatus(expiration, warningDays, criticalDays),
     }
   })
-
-  return expirations
 }
 
 export function useExpirations() {
-  const { data: transportistas, isLoading: loadingTransportistas } = useTransportistas()
+  const { data: transportistas, isLoading: loadingTransportistas, isError, refetch } = useTransportistas()
   const { data: config, isLoading: loadingConfig } = useConfiguration()
 
   const expirations = useMemo(() => {
@@ -107,22 +85,7 @@ export function useExpirations() {
     expirations,
     stats,
     isLoading: loadingTransportistas || loadingConfig,
-  }
-}
-
-export function useFilteredExpirations(
-  filter: 'all' | 'expired' | 'critical' | 'warning' | 'valid' = 'all'
-) {
-  const { expirations, stats, isLoading } = useExpirations()
-
-  const filteredExpirations = useMemo(() => {
-    if (filter === 'all') return expirations
-    return expirations.filter((exp) => exp.status === filter)
-  }, [expirations, filter])
-
-  return {
-    expirations: filteredExpirations,
-    stats,
-    isLoading,
+    isError,
+    refetch,
   }
 }

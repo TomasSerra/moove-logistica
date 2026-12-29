@@ -1,94 +1,31 @@
-import { Link } from 'react-router-dom'
-import { Truck, Shield, FileCheck, Users } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
-import { ROUTES } from '@/config/constants'
+import { Link2 } from 'lucide-react'
+import { Truck } from '@/components/brand/Truck'
 
 export function HomePage() {
   return (
-    <div className="space-y-16 py-8">
-      {/* Hero */}
-      <section className="text-center space-y-6">
-        <h1 className="text-4xl md:text-6xl font-bold">
-          <span className="text-primary">Moove</span> Logística
-        </h1>
-        <p className="text-xl text-muted-foreground max-w-2xl mx-auto">
-          Sistema de gestión de transportistas con documentación verificada y actualizada
-        </p>
-        <div className="flex flex-col sm:flex-row gap-4 justify-center">
-          <Link to={ROUTES.TRANSPORTISTAS_PUBLIC}>
-            <Button size="lg">
-              Ver Transportistas
-            </Button>
-          </Link>
-          <Link to={ROUTES.LOGIN}>
-            <Button variant="outline" size="lg">
-              Acceso Administradores
-            </Button>
-          </Link>
+    <div className="space-y-16 sm:space-y-24">
+      <section className="grid items-center gap-10 sm:pt-6 lg:grid-cols-[1.1fr_1fr] lg:gap-16 lg:pt-12">
+        <div className="animate-rise max-lg:text-center">
+          <h1 className="text-[clamp(2.25rem,7vw,4.25rem)] font-bold leading-[1.02] tracking-[-0.03em] lg:text-[clamp(2.75rem,4.6vw,4.25rem)]">
+            Transportistas con los papeles al día
+          </h1>
+          <p className="mx-auto mt-5 max-w-xl text-lg text-muted-foreground sm:text-xl lg:mx-0">
+            Controlamos la documentación y los vencimientos de cada transportista antes de que salga a la ruta.
+          </p>
         </div>
+        <Truck driving road className="truck-enter mx-auto !w-[min(78%,26rem)] text-brand max-lg:order-first" />
       </section>
 
-      {/* Features */}
-      <section className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-        <Card className="bg-moove-surface border-moove-border">
-          <CardContent className="pt-6 text-center">
-            <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mb-4">
-              <Truck className="h-6 w-6 text-primary" />
-            </div>
-            <h3 className="font-semibold mb-2">Transportistas Verificados</h3>
-            <p className="text-sm text-muted-foreground">
-              Todos nuestros transportistas cuentan con documentación completa y verificada
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-moove-surface border-moove-border">
-          <CardContent className="pt-6 text-center">
-            <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mb-4">
-              <Shield className="h-6 w-6 text-primary" />
-            </div>
-            <h3 className="font-semibold mb-2">Documentación al Día</h3>
-            <p className="text-sm text-muted-foreground">
-              Control automático de vencimientos de licencias, seguros y habilitaciones
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-moove-surface border-moove-border">
-          <CardContent className="pt-6 text-center">
-            <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mb-4">
-              <FileCheck className="h-6 w-6 text-primary" />
-            </div>
-            <h3 className="font-semibold mb-2">Fichas Descargables</h3>
-            <p className="text-sm text-muted-foreground">
-              Descarga la ficha completa de cada transportista en formato PDF
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-moove-surface border-moove-border">
-          <CardContent className="pt-6 text-center">
-            <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mb-4">
-              <Users className="h-6 w-6 text-primary" />
-            </div>
-            <h3 className="font-semibold mb-2">Acceso Público</h3>
-            <p className="text-sm text-muted-foreground">
-              Consulta la información de nuestros transportistas de forma pública y transparente
-            </p>
-          </CardContent>
-        </Card>
-      </section>
-
-      {/* CTA */}
-      <section className="text-center py-12 bg-moove-surface rounded-2xl">
-        <h2 className="text-2xl font-bold mb-4">¿Eres transportista?</h2>
-        <p className="text-muted-foreground mb-6">
-          Si tienes un link de formulario proporcionado por Moove, puedes actualizar tu documentación
-        </p>
-        <p className="text-sm text-muted-foreground">
-          Contacta a tu administrador para obtener tu link de acceso
-        </p>
+      <section className="flex flex-col items-start gap-5 rounded-[2rem] bg-primary p-6 text-primary-foreground sm:flex-row sm:items-center sm:p-9">
+        <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-primary-foreground text-primary">
+          <Link2 className="size-7" aria-hidden="true" />
+        </span>
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight">¿Eres transportista?</h2>
+          <p className="mt-1 max-w-2xl opacity-85">
+            Carga tu documentación desde el link personal que te envió Moove. Si no lo tienes, pídeselo a tu administrador.
+          </p>
+        </div>
       </section>
     </div>
   )

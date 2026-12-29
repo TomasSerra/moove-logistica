@@ -1,63 +1,74 @@
+import { LogOut, ShieldX } from 'lucide-react'
 import { Navigate, Outlet } from 'react-router-dom'
-import { Loader2 } from 'lucide-react'
-import { useAuth } from '@/hooks/useAuth'
-import { Sidebar } from './Sidebar'
+import { TruckLoader } from '@/components/brand/TruckLoader'
+import { StateMessage } from '@/components/common/StateMessage'
+import { Button } from '@/components/ui/button'
 import { ROUTES } from '@/config/constants'
-import { Toaster } from 'sonner'
+import { useAuth } from '@/hooks/useAuth'
+import { useScrollMemory } from '@/hooks/useScrollMemory'
+import { Sidebar } from './Sidebar'
+import { TabBar } from './TabBar'
 
 export function AdminLayout() {
-  const { user, userData, loading, isAdmin } = useAuth()
+  const { user, loading, isAdmin, logout } = useAuth()
 
-  // Show loader while auth is loading OR while userData is being fetched for a logged-in user
-  if (loading || (user && userData === null)) {
+  if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-moove-background">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      <div className="grid min-h-dvh place-items-center">
+        <TruckLoader label="Abriendo el panel" />
       </div>
     )
   }
 
-  if (!user) {
-    return <Navigate to={ROUTES.LOGIN} replace />
-  }
+  if (!user) return <Navigate to={ROUTES.LOGIN} replace />
 
   if (!isAdmin) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-moove-background">
-        <div className="text-center">
-          <h1 className="text-2xl font-bold text-destructive mb-2">
-            Acceso Denegado
-          </h1>
-          <p className="text-muted-foreground">
-            No tienes permisos para acceder a esta sección.
-          </p>
-        </div>
-      </div>
+      <main id="main" tabIndex={-1} className="grid min-h-dvh place-items-center p-4 outline-none">
+        <StateMessage
+          as="h1"
+          icon={ShieldX}
+          hue={4}
+          title="Acceso denegado"
+          description="Tu cuenta no tiene permisos de administrador. Pídele acceso a quien gestiona el sistema."
+        >
+          <Button onClick={() => void logout()}>
+            <LogOut />
+            Cerrar sesión
+          </Button>
+        </StateMessage>
+      </main>
     )
   }
 
+  return <AdminShell />
+}
+
+function AdminShell() {
+  const mainRef = useScrollMemory<HTMLElement>()
+
+  // On phones only <main> scrolls. If the page itself did, the browser would collapse its
+  // toolbar and bounce at the ends, dragging the tab bar along.
   return (
-    <div className="min-h-screen bg-moove-background">
+    <div className="max-lg:h-dvh max-lg:overflow-hidden lg:min-h-dvh lg:pl-64">
+      <a
+        href="#main"
+        className="sr-only z-50 rounded-full bg-card px-4 py-3 font-semibold shadow-float focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
+      >
+        Ir al contenido
+      </a>
       <Sidebar />
-      <main className="md:ml-64">
-        <div className="p-4 md:p-8 pt-16 md:pt-8">
+      <main
+        ref={mainRef}
+        id="main"
+        tabIndex={-1}
+        className="outline-none max-lg:h-full max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:[scroll-padding-block:1.5rem_calc(var(--tabbar-height)+var(--tabbar-gap)+1rem)]"
+      >
+        <div className="mx-auto max-w-6xl px-4 pb-[calc(var(--tabbar-height)+var(--tabbar-gap)+2rem)] pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-6 lg:px-10 lg:py-10">
           <Outlet />
         </div>
       </main>
-      <Toaster
-        position="top-right"
-        toastOptions={{
-          style: {
-            background: '#1f1f1f',
-            border: '1px solid #2a2a2a',
-            color: '#fff',
-          },
-          classNames: {
-            success: 'bg-green-900/90 border-green-700 text-green-100',
-            error: 'bg-red-900/90 border-red-700 text-red-100',
-          },
-        }}
-      />
+      <TabBar onReselect={() => mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' })} />
     </div>
   )
 }

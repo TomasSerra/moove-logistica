@@ -1,0 +1,41 @@
+/* Inlined in index.html (see vite.config.ts) so the splash paints before any bundle loads. */
+.truck { display: block; width: 100%; height: auto; overflow: visible; }
+.truck-wheel { transform-box: fill-box; transform-origin: center; }
+.truck-scene { position: relative; width: 11rem; }
+.truck-road {
+  position: absolute; left: -14%; right: -14%; bottom: 6%; height: 3px; border-radius: 3px;
+  background: repeating-linear-gradient(90deg, currentColor 0 16px, transparent 16px 32px);
+  opacity: 0.32;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 22% 78%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 22% 78%, transparent);
+}
+.is-driving .truck-wheel { animation: truck-spin 0.7s linear infinite; }
+.is-driving .truck-body { animation: truck-bounce 0.52s ease-in-out infinite alternate; }
+.is-driving .truck-road { animation: truck-road 0.42s linear infinite; }
+.truck-enter { animation: truck-enter 0.9s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+
+@keyframes truck-spin { to { transform: rotate(360deg); } }
+@keyframes truck-bounce { to { transform: translateY(-2.5px); } }
+@keyframes truck-road { to { background-position: -32px 0; } }
+@keyframes truck-enter { from { transform: translateX(-60px); opacity: 0; } }
+@keyframes truck-pulse { to { opacity: 0.55; } }
+
+#splash {
+  position: fixed; inset: 0; z-index: 100; display: grid; place-items: center;
+  background: #f4f6f3; color: #4d6a35;
+  transition: opacity 0.35s ease, visibility 0.35s;
+}
+.dark #splash { background: #141514; color: #d6f99d; }
+#splash.is-leaving { opacity: 0; visibility: hidden; }
+#splash.is-leaving .truck-scene {
+  transform: translateX(70px); transition: transform 0.35s cubic-bezier(0.5, 0, 0.75, 0);
+}
+
+/* Reduced motion: a slow pulse still says "working" without moving anything. */
+@media (prefers-reduced-motion: reduce) {
+  .is-driving .truck-wheel, .is-driving .truck-road { animation: none !important; }
+  .is-driving .truck-body.truck-body {
+    animation: truck-pulse 1.8s ease-in-out infinite alternate !important;
+  }
+  #splash.is-leaving .truck-scene { transform: none; }
+}

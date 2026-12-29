@@ -1,211 +1,210 @@
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { Plus, Search, Copy, Check, Loader2 } from 'lucide-react'
-import { toast } from 'sonner'
-
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Badge } from '@/components/ui/badge'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import { Card, CardContent } from '@/components/ui/card'
+import { useMemo, useState } from 'react'
+import { Check, ChevronRight, Copy, Plus, SearchX, UserPlus, UsersRound } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { CarrierStatusBadge } from '@/components/common/CarrierStatusBadge'
+import { LoadError } from '@/components/common/LoadError'
+import { PageHeader } from '@/components/common/PageHeader'
+import { PersonAvatar } from '@/components/common/PersonAvatar'
+import { SearchField } from '@/components/common/SearchField'
+import type { Segment } from '@/components/common/SegmentedControl'
+import { ListSkeleton } from '@/components/common/Skeleton'
+import { StateMessage } from '@/components/common/StateMessage'
+import { StatusFilter } from '@/components/common/StatusFilter'
 import { TransportistaActionsMenu } from '@/components/transportista/TransportistaActionsMenu'
-import { useTransportistas } from '@/hooks/useTransportistas'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ROUTES } from '@/config/constants'
-import { getTransportistaStatus, getTransportistaStatusLabel, getTransportistaStatusVariant } from '@/lib/utils'
+import { DOCUMENTS } from '@/config/documents'
+import { useCopyFormLink } from '@/hooks/useCopyFormLink'
+import { useTransportistas } from '@/hooks/useTransportistas'
+import { countCompleteDocuments } from '@/lib/documents'
+import { getTransportistaStatus, type TransportistaStatus } from '@/lib/utils'
+import type { Transportista } from '@/types/transportista'
+
+type Filter = 'todos' | TransportistaStatus
 
 export function TransportistasListPage() {
-  const navigate = useNavigate()
-  const { data: transportistas, isLoading } = useTransportistas()
+  const { data: transportistas, isLoading, refetch } = useTransportistas()
+  const { copiedLink, copyLink } = useCopyFormLink()
   const [search, setSearch] = useState('')
-  const [filter, setFilter] = useState<'todos' | 'habilitados' | 'activos' | 'inactivos'>('todos')
-  const [copiedLink, setCopiedLink] = useState<string | null>(null)
+  const [filter, setFilter] = useState<Filter>('todos')
 
-  const filteredTransportistas = transportistas?.filter((t) => {
-    const matchesSearch =
-      t.firstName.toLowerCase().includes(search.toLowerCase()) ||
-      t.lastName.toLowerCase().includes(search.toLowerCase()) ||
-      t.idDocument.number.includes(search)
+  const segments = useMemo<Segment<Filter>[]>(() => {
+    const count = (status: TransportistaStatus) =>
+      transportistas?.filter((t) => getTransportistaStatus(t) === status).length
+    return [
+      { value: 'todos', label: 'Todos', count: transportistas?.length },
+      { value: 'habilitado', label: 'Habilitados', count: count('habilitado') },
+      { value: 'activo', label: 'Sin habilitar', count: count('activo') },
+      { value: 'inactivo', label: 'Inactivos', count: count('inactivo') },
+    ]
+  }, [transportistas])
 
-    const status = getTransportistaStatus(t)
-    const matchesFilter =
-      filter === 'todos' ||
-      (filter === 'habilitados' && status === 'habilitado') ||
-      (filter === 'activos' && status === 'activo') ||
-      (filter === 'inactivos' && status === 'inactivo')
+  const query = search.trim().toLowerCase()
+  const visible = (transportistas ?? []).filter(
+    (t) =>
+      (filter === 'todos' || getTransportistaStatus(t) === filter) &&
+      (`${t.firstName} ${t.lastName}`.toLowerCase().includes(query) || t.idDocument.number.includes(query))
+  )
 
-    return matchesSearch && matchesFilter
-  })
-
-  const copyLink = async (e: React.MouseEvent, uniqueLink: string) => {
-    e.stopPropagation()
-    const fullUrl = `${window.location.origin}/form/${uniqueLink}`
-    await navigator.clipboard.writeText(fullUrl)
-    setCopiedLink(uniqueLink)
-    toast.success('Link copiado al portapapeles')
-    setTimeout(() => setCopiedLink(null), 2000)
-  }
-
-  const handleRowClick = (id: string) => {
-    navigate(`${ROUTES.ADMIN_TRANSPORTISTAS}/${id}`)
-  }
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    )
-  }
+  const copyButton = (t: Transportista) => (
+    <Button
+      variant="ghost"
+      size="sm"
+      aria-label={`Copiar link del formulario de ${t.firstName} ${t.lastName}`}
+      onClick={() => void copyLink(t.uniqueLink)}
+    >
+      {copiedLink === t.uniqueLink ? <Check className="text-status-valid" /> : <Copy />}
+      <span className="md:max-xl:hidden">Copiar link</span>
+    </Button>
+  )
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold">Transportistas</h1>
-          <p className="text-muted-foreground">
-            Gestiona los transportistas registrados
-          </p>
-        </div>
-        <Link to={ROUTES.ADMIN_TRANSPORTISTA_NEW}>
-          <Button>
-            <Plus className="mr-2 h-4 w-4" />
-            Nuevo Transportista
+      <PageHeader title="Transportistas" description="Sus datos, su estado y el link de su formulario.">
+        <Button asChild>
+          <Link to={ROUTES.ADMIN_TRANSPORTISTA_NEW} viewTransition>
+            <Plus />
+            Nuevo transportista
+          </Link>
+        </Button>
+      </PageHeader>
+
+      {isLoading ? (
+        <ListSkeleton rows={6} />
+      ) : !transportistas ? (
+        <LoadError onRetry={() => void refetch()} />
+      ) : transportistas.length === 0 ? (
+        <StateMessage
+          icon={UsersRound}
+          title="Todavía no hay transportistas"
+          description="Crea el primero y mándale su link para que cargue la documentación."
+        >
+          <Button asChild variant="secondary">
+            <Link to={ROUTES.ADMIN_TRANSPORTISTA_NEW} viewTransition>
+              <UserPlus />
+              Crear transportista
+            </Link>
           </Button>
-        </Link>
-      </div>
-
-      {/* Filters */}
-      <Card>
-        <CardContent className="pt-6">
-          <div className="flex flex-col sm:flex-row gap-4">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Buscar por nombre o DNI..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="pl-10"
-              />
-            </div>
-            <Select
-              value={filter}
-              onValueChange={(v) => setFilter(v as typeof filter)}
-            >
-              <SelectTrigger className="w-full sm:w-[180px]">
-                <SelectValue placeholder="Filtrar por estado" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todos">Todos</SelectItem>
-                <SelectItem value="habilitados">Habilitados</SelectItem>
-                <SelectItem value="activos">Activos</SelectItem>
-                <SelectItem value="inactivos">Inactivos</SelectItem>
-              </SelectContent>
-            </Select>
+        </StateMessage>
+      ) : (
+        <>
+          <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+            <SearchField label="Buscar por nombre o DNI" value={search} onChange={setSearch} className="xl:w-80" />
+            <StatusFilter label="Filtrar por estado" segments={segments} value={filter} onChange={setFilter} />
           </div>
-        </CardContent>
-      </Card>
 
-      {/* Table */}
-      <Card>
-        <CardContent className="pt-6">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Nombre</TableHead>
-                <TableHead>DNI</TableHead>
-                <TableHead>Estado</TableHead>
-                <TableHead>Link Formulario</TableHead>
-                <TableHead className="text-right">Acciones</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filteredTransportistas?.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={5} className="text-center py-8">
-                    <p className="text-muted-foreground">
-                      No se encontraron transportistas
-                    </p>
-                  </TableCell>
-                </TableRow>
-              ) : (
-                filteredTransportistas?.map((t) => {
-                  const status = getTransportistaStatus(t)
-                  return (
-                    <TableRow
-                      key={t.id}
-                      onClick={() => handleRowClick(t.id)}
-                      className="cursor-pointer hover:bg-moove-surface/50"
-                    >
-                      <TableCell>
-                        <div className="flex items-center gap-3">
-                          <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
-                            {t.photoUrl ? (
-                              <img
-                                src={t.photoUrl}
-                                alt={`${t.firstName} ${t.lastName}`}
-                                className="h-10 w-10 rounded-full object-cover"
-                              />
-                            ) : (
-                              <span className="text-sm font-medium text-primary">
-                                {t.firstName[0]}
-                                {t.lastName[0]}
-                              </span>
-                            )}
-                          </div>
-                          <div>
-                            <p className="font-medium hover:text-primary transition-colors">
-                              {t.firstName} {t.lastName}
-                            </p>
-                          </div>
-                        </div>
-                      </TableCell>
-                      <TableCell>{t.idDocument.number}</TableCell>
-                      <TableCell>
-                        <Badge variant={getTransportistaStatusVariant(status)}>
-                          {getTransportistaStatusLabel(status)}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={(e) => copyLink(e, t.uniqueLink)}
-                          className="text-xs"
-                        >
-                          {copiedLink === t.uniqueLink ? (
-                            <Check className="h-4 w-4 text-green-400" />
-                          ) : (
-                            <Copy className="h-4 w-4" />
-                          )}
-                          <span className="ml-2 hidden sm:inline">Copiar link</span>
-                        </Button>
-                      </TableCell>
-                      <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                        <TransportistaActionsMenu transportista={t} />
-                      </TableCell>
+          {visible.length === 0 ? (
+            <StateMessage
+              icon={SearchX}
+              title="Sin resultados"
+              description="Ningún transportista coincide con esa búsqueda y ese estado."
+            >
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setSearch('')
+                  setFilter('todos')
+                }}
+              >
+                Ver todos
+              </Button>
+            </StateMessage>
+          ) : (
+            <>
+              <Card className="hidden overflow-hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="hover:bg-transparent">
+                      <TableHead className="pl-6">Nombre</TableHead>
+                      <TableHead>DNI</TableHead>
+                      <TableHead>Documentos</TableHead>
+                      <TableHead>Estado</TableHead>
+                      <TableHead className="pr-4 text-right">
+                        <span className="sr-only">Acciones</span>
+                      </TableHead>
                     </TableRow>
-                  )
-                })
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+                  </TableHeader>
+                  <TableBody>
+                    {visible.map((t) => (
+                      <TableRow key={t.id} className="relative">
+                        <TableCell className="pl-6">
+                          <Link
+                            to={`${ROUTES.ADMIN_TRANSPORTISTAS}/${t.id}`}
+                            viewTransition
+                            className="flex items-center gap-3 font-semibold after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
+                          >
+                            <PersonAvatar person={t} className="size-10" />
+                            {t.firstName} {t.lastName}
+                          </Link>
+                        </TableCell>
+                        <TableCell className="tabular-nums text-muted-foreground">{t.idDocument.number}</TableCell>
+                        <TableCell>
+                          <DocumentCount transportista={t} />
+                        </TableCell>
+                        <TableCell>
+                          <CarrierStatusBadge transportista={t} />
+                        </TableCell>
+                        <TableCell className="pr-4">
+                          <div className="relative z-10 flex items-center justify-end">
+                            {copyButton(t)}
+                            <TransportistaActionsMenu transportista={t} />
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </Card>
+
+              <ul className="space-y-3 md:hidden">
+                {visible.map((t) => (
+                  <li key={t.id}>
+                    <Card className="relative">
+                      <Link
+                        to={`${ROUTES.ADMIN_TRANSPORTISTAS}/${t.id}`}
+                        viewTransition
+                        className="flex items-center gap-3 p-4 pb-3 after:absolute after:inset-0 after:rounded-3xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                      >
+                        <PersonAvatar person={t} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-semibold leading-snug">
+                            {t.firstName} {t.lastName}
+                          </span>
+                          <span className="block text-sm tabular-nums text-muted-foreground">DNI {t.idDocument.number}</span>
+                        </span>
+                        <CarrierStatusBadge transportista={t} />
+                        <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      </Link>
+                      <div className="flex items-center justify-between border-t border-border/60 py-1 pl-4 pr-1.5">
+                        <DocumentCount transportista={t} />
+                        <div className="relative z-10 flex items-center">
+                          {copyButton(t)}
+                          <TransportistaActionsMenu transportista={t} />
+                        </div>
+                      </div>
+                    </Card>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </>
+      )}
     </div>
+  )
+}
+
+function DocumentCount({ transportista }: { transportista: Transportista }) {
+  const complete = countCompleteDocuments(transportista)
+  return (
+    <span className="flex items-center gap-2 text-sm tabular-nums text-muted-foreground">
+      <progress className="road-progress !h-1.5 !w-14" value={complete} max={DOCUMENTS.length} aria-hidden="true" />
+      <span>
+        {complete}/{DOCUMENTS.length}
+        <span className="sr-only"> documentos completos</span>
+      </span>
+    </span>
   )
 }

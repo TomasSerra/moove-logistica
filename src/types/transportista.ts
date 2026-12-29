@@ -67,6 +67,7 @@ export type DocumentType =
 export interface Expiration {
   transportistaId: string
   transportistaName: string
+  documentKey: DocumentType
   documentType: string
   expirationDate: Date
   daysRemaining: number

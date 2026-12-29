@@ -5,7 +5,7 @@ import {
   deleteObject,
   listAll,
 } from 'firebase/storage'
-import { storage } from '@/config/firebase'
+import { adminConnection, storage } from '@/config/firebase'
 import type { DocumentType } from '@/types/transportista'
 
 // Helper to extract storage path from download URL
@@ -26,18 +26,13 @@ export async function uploadFile(
   transportistaId: string,
   documentType: DocumentType,
   file: File,
-  fileName?: string,
-  previousUrl?: string
+  connection = adminConnection,
+  fileName?: string
 ): Promise<string> {
-  // Delete previous file if exists
-  if (previousUrl) {
-    await deleteFileByUrl(previousUrl)
-  }
-
   const extension = file.name.split('.').pop()
   const name = fileName || `${documentType}_${Date.now()}.${extension}`
   const path = `transportistas/${transportistaId}/${name}`
-  const storageRef = ref(storage, path)
+  const storageRef = ref(connection.storage, path)
 
   await uploadBytes(storageRef, file)
   const downloadUrl = await getDownloadURL(storageRef)
@@ -48,20 +43,33 @@ export async function uploadFile(
 export async function uploadMultipleFiles(
   transportistaId: string,
   documentType: DocumentType,
-  files: File[]
+  files: File[],
+  connection = adminConnection
 ): Promise<string[]> {
   const uploadPromises = files.map((file, index) =>
-    uploadFile(transportistaId, documentType, file, `${documentType}_${index}_${Date.now()}`)
+    uploadFile(transportistaId, documentType, file, connection, `${documentType}_${index}_${Date.now()}`)
   )
 
   return Promise.all(uploadPromises)
 }
 
-export async function deleteFileByUrl(url: string): Promise<void> {
+/**
+ * The browser only allows this when the bucket has CORS set up (see cors.json). The SDK's
+ * getBlob would keep retrying for two minutes before saying so; this fails right away.
+ */
+export async function downloadFileByUrl(url: string): Promise<File> {
+  // The copy cached by an <img> has no CORS headers, so it cannot be reused here.
+  const response = await fetch(url, { cache: 'no-store' })
+  if (!response.ok) throw new Error(`Download failed: ${response.status}`)
+  const blob = await response.blob()
+  return new File([blob], 'foto', { type: blob.type })
+}
+
+export async function deleteFileByUrl(url: string, connection = adminConnection): Promise<void> {
   try {
     const path = getPathFromUrl(url)
     if (path) {
-      const storageRef = ref(storage, path)
+      const storageRef = ref(connection.storage, path)
       await deleteObject(storageRef)
     }
   } catch (error) {

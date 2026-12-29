@@ -33,8 +33,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
       setUser(firebaseUser)
 
       if (firebaseUser) {
-        const data = await getUserData(firebaseUser.uid)
-        setUserData(data)
+        // Stay in loading until the profile settles, so a user without one
+        // reaches "Acceso denegado" instead of an endless loader.
+        setLoading(true)
+        try {
+          setUserData(await getUserData(firebaseUser.uid))
+        } catch (error) {
+          console.error('Error loading user profile:', error)
+          setUserData(null)
+        }
       } else {
         setUserData(null)
       }
