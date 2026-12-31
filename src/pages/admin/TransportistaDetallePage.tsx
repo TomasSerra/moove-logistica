@@ -1,6 +1,7 @@
 import { useState, type ComponentProps, type ComponentType, type ReactNode } from 'react'
-import { Check, Copy, FileDown, IdCard, LoaderCircle, Phone, UserX } from 'lucide-react'
+import { Check, Copy, FileDown, IdCard, Phone, UserX } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { CarrierPdfDialog } from '@/components/transportista/CarrierPdfDialog'
 import { TransportistaActionsMenu } from '@/components/transportista/TransportistaActionsMenu'
 import { CarrierStatusBadge } from '@/components/common/CarrierStatusBadge'
 import { LoadError } from '@/components/common/LoadError'
@@ -71,6 +72,7 @@ function CarrierDetail({ transportista }: { transportista: Transportista }) {
   const { data: config } = useConfiguration()
   const { copiedLink, copyLink } = useCopyFormLink()
   const { isGenerating, downloadCarrierPdf } = useCarrierPdf()
+  const [pdfOpen, setPdfOpen] = useState(false)
 
   // In the address, so an expiration links straight to its document and "back" closes it.
   const [searchParams, setSearchParams] = useSearchParams()
@@ -127,9 +129,9 @@ function CarrierDetail({ transportista }: { transportista: Transportista }) {
             <progress className="road-progress" value={complete} max={DOCUMENTS.length} aria-label="Documentos completos" />
           </div>
           <div className="flex gap-2 max-sm:[&>*]:flex-1 max-sm:[&>*]:px-3">
-            <Button variant="secondary" onClick={() => void downloadCarrierPdf(transportista)} disabled={isGenerating}>
-              {isGenerating ? <LoaderCircle className="animate-spin" /> : <FileDown />}
-              {isGenerating ? 'Generando…' : 'Descargar PDF'}
+            <Button variant="secondary" onClick={() => setPdfOpen(true)}>
+              <FileDown />
+              Descargar PDF
             </Button>
             <Button onClick={() => void copyLink(transportista.uniqueLink)}>
               {copiedLink ? <Check /> : <Copy />}
@@ -138,6 +140,16 @@ function CarrierDetail({ transportista }: { transportista: Transportista }) {
           </div>
         </div>
       </Card>
+
+      {pdfOpen && (
+        <CarrierPdfDialog
+          isGenerating={isGenerating}
+          onClose={() => setPdfOpen(false)}
+          onDownload={async (groups) => {
+            if (await downloadCarrierPdf(autosave.current, groups)) setPdfOpen(false)
+          }}
+        />
+      )}
 
       <Tabs defaultValue="documentos">
         <TabsList>

@@ -12,6 +12,7 @@ import type { SaveState } from '@/hooks/useDocumentAutosave'
 import { isImageUrl } from '@/lib/documents'
 import { FRAMES } from '@/lib/image-frame'
 import { cn } from '@/lib/utils'
+import { CaptureSourceButton } from './CaptureSourceButton'
 import { CaptureButtons } from './CaptureButtons'
 
 const ACCEPT_ALL = { ...ACCEPT_IMAGES, 'application/pdf': ['.pdf'] }
@@ -23,6 +24,9 @@ interface FileSlotFieldProps {
   /** Name of the document the file belongs to. */
   document: string
   url?: string
+  previewIsImage?: boolean
+  sourceSheet?: boolean
+  disabled?: boolean
   state: SaveState
   onSelect: (file: File) => void
   onReject: (message: string) => void
@@ -30,13 +34,13 @@ interface FileSlotFieldProps {
   onLoad?: () => Promise<File>
 }
 
-export function FileSlotField({ slot, document, url, state, onSelect, onReject, onLoad }: FileSlotFieldProps) {
+export function FileSlotField({ slot, document, url, previewIsImage, sourceSheet, disabled, state, onSelect, onReject, onLoad }: FileSlotFieldProps) {
   const { label, frames } = slot
   // Documents with a single file do not need to say which one it is.
-  const name = SIDES.includes(label) ? `${document}, ${label.toLowerCase()}` : document
-  const allowPdf = frames[0] !== 'face'
+  const name = (SIDES.includes(label) || slot.type === 'vehicle') ? `${document}, ${label.toLowerCase()}` : document
+  const allowPdf = !slot.imageOnly && frames[0] !== 'face'
   const uploading = state.status === 'uploading'
-  const busy = uploading || state.status === 'saving'
+  const busy = disabled || uploading || state.status === 'saving'
   const [capture, setCapture] = useState<{ file?: File } | null>(null)
   const [viewing, setViewing] = useState(false)
 
@@ -55,7 +59,7 @@ export function FileSlotField({ slot, document, url, state, onSelect, onReject, 
       ),
   })
 
-  const isImage = !!url && isImageUrl(url)
+  const isImage = !!url && (previewIsImage ?? isImageUrl(url))
 
   const adjustStored = async () => {
     setViewing(false)
@@ -110,7 +114,7 @@ export function FileSlotField({ slot, document, url, state, onSelect, onReject, 
               </div>
             )}
             <div className="flex items-center gap-1 border-t border-border/70 p-1.5 pl-3">
-              <SavedLabel state={state} />
+              {previewIsImage !== undefined ? <span className="flex-1 text-sm font-medium">Lista para guardar</span> : <SavedLabel state={state} />}
               {!isImage && (
                 <Button asChild variant="ghost" size="icon">
                   <a href={url} target="_blank" rel="noopener noreferrer" aria-label={`Ver ${name}`} title="Ver">
@@ -118,7 +122,9 @@ export function FileSlotField({ slot, document, url, state, onSelect, onReject, 
                   </a>
                 </Button>
               )}
-              <Button
+              {sourceSheet ? (
+                <CaptureSourceButton compact name={name} allowPdf={allowPdf} disabled={busy} onCamera={() => setCapture({})} onFile={open} />
+              ) : <Button
                 type="button"
                 variant="ghost"
                 size="sm"
@@ -129,12 +135,14 @@ export function FileSlotField({ slot, document, url, state, onSelect, onReject, 
               >
                 <RefreshCw />
                 Reemplazar
-              </Button>
+              </Button>}
             </div>
           </>
         ) : (
           <>
-            <CaptureButtons name={name} onCamera={() => setCapture({})} onFile={open} />
+            {sourceSheet ? (
+              <CaptureSourceButton name={name} allowPdf={allowPdf} disabled={busy} onCamera={() => setCapture({})} onFile={open} />
+            ) : <CaptureButtons name={name} disabled={busy} onCamera={() => setCapture({})} onFile={open} />}
             <p className="px-3 pb-3 text-center text-xs text-muted-foreground">
               {isDragActive ? 'Suelta el archivo aquí' : `${allowPdf ? 'Foto o PDF' : 'JPG, PNG o WebP'}, hasta 10 MB`}
             </p>

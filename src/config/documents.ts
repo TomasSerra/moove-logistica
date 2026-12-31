@@ -23,6 +23,7 @@ export interface FileSlot {
   label: string
   /** Shapes the document can have. The first one is the default. */
   frames: FrameId[]
+  imageOnly?: boolean
 }
 
 export type SectionKey = 'driver' | 'vehicle' | 'permits'

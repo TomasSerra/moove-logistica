@@ -2,6 +2,7 @@ import { ChevronRight, CircleDashed, FileText, TriangleAlert } from 'lucide-reac
 import { ExpirationBadge } from '@/components/common/ExpirationBadge'
 import { IconTile } from '@/components/common/IconTile'
 import { Badge } from '@/components/ui/badge'
+import { VEHICLE_PHOTO_SLOTS } from '@/config/vehicles'
 import type { DocumentDefinition } from '@/config/documents'
 import type { DocumentAutosave } from '@/hooks/useDocumentAutosave'
 import { formatDate } from '@/lib/date-utils'
@@ -18,10 +19,11 @@ interface DocumentRowProps {
 export function DocumentRow({ definition, autosave, warningDays, criticalDays, onOpen }: DocumentRowProps) {
   const { label, icon, files, gallery } = definition
   const { read } = autosave
-  const paths = gallery ? [gallery.path] : [...files.map(({ path }) => path), definition.expirationPath ?? '']
+  const paths = gallery ? [...VEHICLE_PHOTO_SLOTS.map(({ path }) => path), gallery.path] : [...files.map(({ path }) => path), definition.expirationPath ?? '']
   const states = paths.map((path) => autosave.stateOf(path).status)
 
-  const galleryUrls = gallery ? ((read(gallery.path) as string[] | undefined) ?? []) : []
+  const labeledPhotos = VEHICLE_PHOTO_SLOTS.map(({ path }) => read(path) as string | undefined).filter(Boolean)
+  const galleryUrls = gallery ? [...labeledPhotos, ...((read(gallery.path) as string[] | undefined) ?? [])] : []
   const urls = gallery ? galleryUrls : files.map(({ path }) => read(path) as string | undefined)
   const preview = urls.find(Boolean)
   const missing = getMissingParts(definition, read)

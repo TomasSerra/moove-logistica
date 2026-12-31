@@ -2,6 +2,7 @@ import { Timestamp } from 'firebase/firestore'
 import { describe, expect, it } from 'vitest'
 import { DOCUMENTS } from '@/config/documents'
 import type { Transportista } from '@/types/transportista'
+import { getCarrierDocumentDateError } from './carrier-form'
 import { formatDate, getDaysUntilExpiration } from './date-utils'
 import { getIdNumberError } from './id-number'
 import {
@@ -101,6 +102,20 @@ describe('resuming the form', () => {
 })
 
 describe('renewing expired documents', () => {
+  it('requires every new file to update an existing expiration, even from the regular editor', () => {
+    const previous = dayFromNow(-1)
+    const next = dayFromNow(90)
+    expect(getCarrierDocumentDateError(next, previous, true, false)).toBeDefined()
+    expect(getCarrierDocumentDateError(next, previous, false, false)).toBeDefined()
+    expect(getCarrierDocumentDateError(next, previous, true, true)).toBeUndefined()
+  })
+
+  it('rejects past dates during renewal and accepts the original date when completing a record', () => {
+    const previous = dayFromNow(-10)
+    expect(getCarrierDocumentDateError(dayFromNow(-1), previous, true, true)).toBeDefined()
+    expect(getCarrierDocumentDateError(previous, previous, false, false)).toBeUndefined()
+  })
+
   it.each([
     [2, { vehicleInspection: expiring(-8), senasa: expiring(3) }],
     [3, { driverLicense: expiring(-20), vehicleInspection: expiring(-8), senasa: expiring(3) }],

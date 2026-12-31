@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { VEHICLE_PHOTO_SLOTS } from '@/config/vehicles'
 import { DOCUMENT_TYPES } from '@/config/constants'
 import type { DocumentDefinition } from '@/config/documents'
 import type { DocumentAutosave } from '@/hooks/useDocumentAutosave'
@@ -27,14 +28,30 @@ export function DocumentEditor({ definition, autosave }: { definition: DocumentD
 
   if (gallery) {
     return (
-      <VehicleGallery
-        urls={(autosave.read(gallery.path) as string[] | undefined) ?? []}
-        maxFiles={MAX_VEHICLE_IMAGES}
-        state={autosave.stateOf(gallery.path)}
-        onAdd={(added) => void autosave.addImages(gallery.path, DOCUMENT_TYPES.VEHICLE, added, MAX_VEHICLE_IMAGES)}
-        onRemove={(url) => void autosave.removeImage(gallery.path, url)}
-        onReject={(message) => autosave.fail(gallery.path, message)}
-      />
+      <div className="space-y-6">
+        <div className="grid gap-5 sm:grid-cols-2">
+          {VEHICLE_PHOTO_SLOTS.map((slot) => (
+            <FileSlotField
+              key={slot.path}
+              slot={slot}
+              document={label}
+              url={autosave.read(slot.path) as string | undefined}
+              state={autosave.stateOf(slot.path)}
+              onSelect={(file) => void autosave.saveFile(slot, file)}
+              onReject={(message) => autosave.fail(slot.path, message)}
+              onLoad={() => autosave.loadFile(slot.path)}
+            />
+          ))}
+        </div>
+        <VehicleGallery
+          urls={(autosave.read(gallery.path) as string[] | undefined) ?? []}
+          maxFiles={MAX_VEHICLE_IMAGES}
+          state={autosave.stateOf(gallery.path)}
+          onAdd={(added) => void autosave.addImages(gallery.path, DOCUMENT_TYPES.VEHICLE, added, MAX_VEHICLE_IMAGES)}
+          onRemove={(url) => void autosave.removeImage(gallery.path, url)}
+          onReject={(message) => autosave.fail(gallery.path, message)}
+        />
+      </div>
     )
   }
 

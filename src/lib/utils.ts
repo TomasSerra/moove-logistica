@@ -1,6 +1,7 @@
 import { type ClassValue, clsx } from "clsx"
 import { twMerge } from "tailwind-merge"
 import type { Transportista } from "@/types/transportista"
+import { VEHICLE_PHOTOS } from "@/config/vehicles"
 import { getExpirationStatus } from "./date-utils"
 
 export function cn(...inputs: ClassValue[]) {
@@ -8,6 +9,10 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 export type TransportistaStatus = 'activo' | 'habilitado' | 'inactivo'
+
+function hasVehiclePhotos(carrier: Transportista) {
+  return VEHICLE_PHOTOS.every(({ key }) => !!carrier.vehiclePhotos?.[key]) || !!carrier.vehicleImages?.urls.length
+}
 
 // Check if transportista has all required documentation
 export function hasAllDocumentation(transportista: Transportista): boolean {
@@ -41,8 +46,8 @@ export function hasAllDocumentation(transportista: Transportista): boolean {
   // Disinfection Certificate (document and expiration)
   if (!transportista.disinfectionCert?.url || !transportista.disinfectionCert?.expirationDate) return false
 
-  // Vehicle Images (at least 1)
-  if (!transportista.vehicleImages?.urls || transportista.vehicleImages.urls.length === 0) return false
+  // Accept the earlier gallery or the four labeled photos
+  if (!hasVehiclePhotos(transportista)) return false
 
   return true
 }
@@ -109,7 +114,7 @@ export function getMissingDocuments(transportista: Transportista): string[] {
   if (!transportista.municipalPermit?.expirationDate) missing.push('Vencimiento Habilitación Municipal')
   if (!transportista.disinfectionCert?.url) missing.push('Certificado de Desinfección')
   if (!transportista.disinfectionCert?.expirationDate) missing.push('Vencimiento Certificado de Desinfección')
-  if (!transportista.vehicleImages?.urls || transportista.vehicleImages.urls.length === 0) missing.push('Imágenes del Vehículo')
+  if (!hasVehiclePhotos(transportista)) missing.push('Imágenes del Vehículo')
 
   return missing
 }

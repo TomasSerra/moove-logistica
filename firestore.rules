@@ -56,14 +56,40 @@ service cloud.firestore {
               gallery.urls.join(',').matches('(' + fileUrl(id) + '(,|$))*'));
     }
 
+    function validText(value, max) {
+      return value is string && value.size() <= max && value.matches('.*[^ ].*');
+    }
+
+    function validAddress(data) {
+      return data is map && data.keys().hasOnly(['locality', 'street', 'number', 'unit']) &&
+             validText(data.locality, 100) && validText(data.street, 120) &&
+             validText(data.number, 15) && data.unit is string && data.unit.size() <= 40;
+    }
+
+    function validVehicle(data) {
+      return data is map && data.keys().hasOnly(['brand', 'model', 'size', 'year', 'plate']) &&
+             validText(data.brand, 60) && validText(data.model, 60) &&
+             data.size in ['grande', 'chica', 'auto'] &&
+             data.year is int && data.year >= 1900 && data.year <= request.time.year() + 1 &&
+             data.plate is string && data.plate.matches('[A-Z0-9]{2,10}');
+    }
+
+    function validVehiclePhotos(id) {
+      let data = request.resource.data.vehiclePhotos;
+      let changed = data.diff(resource.data.get('vehiclePhotos', {})).affectedKeys();
+      return data.keys().hasOnly(['front', 'side', 'rear', 'cargo']) &&
+             validFile(id, changed, data, 'front') && validFile(id, changed, data, 'side') &&
+             validFile(id, changed, data, 'rear') && validFile(id, changed, data, 'cargo');
+    }
+
     // Lists what a carrier may change, so any field added later starts out protected
-    function onlyDocuments(id) {
+    function onlyFormFields(id) {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
       let dated = ['url', 'expirationDate'];
       return changed.hasOnly([
                'photoUrl', 'idDocument', 'driverLicense', 'vehicleInspection', 'insurancePolicy',
                'vehicleRegistration', 'senasa', 'healthCard', 'municipalPermit', 'disinfectionCert',
-               'vehicleImages', 'updatedAt'
+               'vehicleImages', 'vehiclePhotos', 'address', 'vehicle', 'updatedAt'
              ]) &&
              request.resource.data.updatedAt == request.time &&
              (!('photoUrl' in changed) || request.resource.data.photoUrl.matches(fileUrl(id))) &&
@@ -77,14 +103,17 @@ service cloud.firestore {
              validDocument(id, changed, 'healthCard', dated) &&
              validDocument(id, changed, 'municipalPermit', dated) &&
              validDocument(id, changed, 'disinfectionCert', dated) &&
-             validGallery(id, changed);
+             validGallery(id, changed) &&
+             (!('address' in changed) || validAddress(request.resource.data.address)) &&
+             (!('vehicle' in changed) || validVehicle(request.resource.data.vehicle)) &&
+             (!('vehiclePhotos' in changed) || validVehiclePhotos(id));
     }
 
     // Transportistas: admins, and each carrier only their own documents
     match /transportistas/{id} {
       allow get: if isCarrier(id) || isAdmin();
       allow list, create, delete: if isAdmin();
-      allow update: if (isCarrier(id) && onlyDocuments(id)) || isAdmin();
+      allow update: if (isCarrier(id) && onlyFormFields(id)) || isAdmin();
     }
 
     // Users: Admin only

@@ -97,6 +97,26 @@ describe('a carrier in their form', () => {
     await assertSucceeds(save(carrier('t1'), 't1', data))
   })
 
+  it('saves the new address and vehicle with four labeled photos', async () => {
+    const db = carrier('t1')
+    const vehicle = { brand: 'Ford', model: 'Transit', size: 'grande', year: 2024, plate: 'AB123CD' }
+    const address = { locality: 'Córdoba', street: 'San Martín', number: '123', unit: '' }
+    await assertSucceeds(save(db, 't1', { address, vehicle }))
+    await assertSucceeds(save(db, 't1', {
+      'vehiclePhotos.front': fileUrl('t1', 'front.jpg'),
+      'vehiclePhotos.side': fileUrl('t1', 'side.jpg'),
+      'vehiclePhotos.rear': fileUrl('t1', 'rear.jpg'),
+      'vehiclePhotos.cargo': fileUrl('t1', 'cargo.jpg'),
+    }))
+    await assertSucceeds(save(db, 't1', { 'vehiclePhotos.side': fileUrl('t1', 'replacement.jpg') }))
+    await assertFails(save(db, 't1', { 'vehiclePhotos.cargo': fileUrl('t2') }))
+    await assertFails(save(db, 't1', { 'vehiclePhotos.extra': fileUrl('t1') }))
+    await assertFails(save(db, 't1', { vehicle: { ...vehicle, year: 9999 } }))
+    await assertFails(save(db, 't1', { vehicle: { ...vehicle, size: 'otro' } }))
+    await assertFails(save(db, 't1', { address: { ...address, locality: ' ' } }))
+    await assertFails(save(db, 't1', { address: { ...address, verified: true } }))
+  })
+
   it('adds and removes photos without touching the ones it does not know about', async () => {
     const [mine, theirs] = [fileUrl('t1', 'mine.jpg'), fileUrl('t1', 'theirs.jpg')]
     const db = carrier('t1')

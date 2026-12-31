@@ -11,6 +11,28 @@ export interface DocumentWithoutExpiration {
   backUrl?: string
 }
 
+export interface CarrierAddress {
+  locality: string
+  street: string
+  number: string
+  unit: string
+}
+
+export interface CarrierVehicle {
+  brand: string
+  model: string
+  size: 'grande' | 'chica' | 'auto'
+  year: number
+  plate: string
+}
+
+export interface CarrierVehiclePhotos {
+  front?: string
+  side?: string
+  rear?: string
+  cargo?: string
+}
+
 export interface Transportista {
   id: string
   firstName: string
@@ -28,6 +50,9 @@ export interface Transportista {
   vehicleRegistration?: DocumentWithoutExpiration
   senasa?: Omit<DocumentWithExpiration, 'backUrl'>
   healthCard?: Omit<DocumentWithExpiration, 'backUrl'>
+  address?: CarrierAddress
+  vehicle?: CarrierVehicle
+  vehiclePhotos?: CarrierVehiclePhotos
   vehicleImages?: {
     urls: string[]
   }

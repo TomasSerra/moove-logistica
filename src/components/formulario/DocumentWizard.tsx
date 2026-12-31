@@ -37,11 +37,12 @@ interface DocumentWizardProps {
   documents: DocumentDefinition[]
   /** `renew` only counts what is replaced now; `complete` counts what is already loaded. */
   mode: 'complete' | 'renew'
+  onExit?: (transportista: Transportista) => void
   renderDone: (actions: OutcomeActions) => ReactNode
   renderPaused: (actions: OutcomeActions) => ReactNode
 }
 
-export function DocumentWizard({ transportista, documents, mode, renderDone, renderPaused }: DocumentWizardProps) {
+export function DocumentWizard({ transportista, documents, mode, onExit, renderDone, renderPaused }: DocumentWizardProps) {
   const renewing = mode === 'renew'
   const autosave = useDocumentAutosave(transportista, formConnection)
   const [replacedBefore] = useState(() => (renewing ? readReplaced(transportista.id) : {}))
@@ -99,6 +100,7 @@ export function DocumentWizard({ transportista, documents, mode, renderDone, ren
   const commitDate = async (definition: DocumentDefinition, justSaved?: string): Promise<boolean> => {
     const path = definition.expirationPath
     if (!path) return true
+    if (!renewing && readPath(transportista, path)) return true
 
     const value = dateValue(definition)
     if (!value) return false
@@ -158,6 +160,7 @@ export function DocumentWizard({ transportista, documents, mode, renderDone, ren
         goTo(Math.max(0, documents.findIndex((item) => !isDone(item))))
       },
     }
+    if (view === 'done' && !renewing) return renderDone(actions)
     return (
       <FormShell>
         <FormCenter>{view === 'done' ? renderDone(actions) : renderPaused(actions)}</FormCenter>
@@ -166,6 +169,7 @@ export function DocumentWizard({ transportista, documents, mode, renderDone, ren
   }
 
   const { gallery, expirationPath } = current
+  const existingExpiration = !renewing && getExpiration(current, (path) => readPath(transportista, path))
   const galleryUrls = gallery ? ((autosave.read(gallery.path) as string[] | undefined) ?? []) : []
   const paths = gallery ? [gallery.path] : current.files.map(({ path }) => path)
   const filesBusy = paths.some((path) => ['uploading', 'saving'].includes(autosave.stateOf(path).status))
@@ -210,6 +214,11 @@ export function DocumentWizard({ transportista, documents, mode, renderDone, ren
         </aside>
 
         <div className="flex min-w-0 flex-col">
+          {onExit && (
+            <Button type="button" variant="ghost" className="mt-4 self-start" disabled={isBusy || advancing} onClick={() => onExit(autosave.current)}>
+              <ArrowLeft /> Volver al resumen
+            </Button>
+          )}
           <div className="pt-4 lg:pt-6">
             <TruckProgress completed={completed} total={documents.length} />
           </div>
@@ -251,6 +260,7 @@ export function DocumentWizard({ transportista, documents, mode, renderDone, ren
                   {current.files.map((slot) => (
                     <FileSlotField
                       key={slot.path}
+                      sourceSheet
                       slot={slot}
                       document={current.label}
                       url={isStored(slot.path) ? (autosave.read(slot.path) as string) : undefined}
@@ -268,7 +278,9 @@ export function DocumentWizard({ transportista, documents, mode, renderDone, ren
                 </div>
               )}
 
-              {expirationPath && (
+              {existingExpiration ? (
+                <p className="text-sm text-muted-foreground">Vencimiento: {formatDate(existingExpiration)}</p>
+              ) : expirationPath && (
                 <ExpirationField
                   label={renewing ? 'Nueva fecha de vencimiento' : undefined}
                   value={date}

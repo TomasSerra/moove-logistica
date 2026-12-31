@@ -19,7 +19,7 @@ const normalizeIdNumber = (value: unknown) => String(value ?? '').replace(/\D/g,
  */
 export const openForm = onCall(
   { region: 'southamerica-east1', maxInstances: 5 },
-  async ({ data }): Promise<{ token: string; carrierId: string; criticalDays?: number }> => {
+  async ({ data }): Promise<{ token: string; carrierId: string; criticalDays?: number; warningDays?: number }> => {
     const link: unknown = data?.link
     const typed = normalizeIdNumber(data?.idNumber)
     if (typeof link !== 'string' || !link || link.length > 100 || !typed || typed.length > 20) {
@@ -63,12 +63,18 @@ export const openForm = onCall(
     if (outcome === 'mismatch') throw new HttpsError('permission-denied', 'The ID number does not match.')
 
     // Carriers cannot read the configuration, and the form needs to know what is about to expire.
-    const criticalDays: unknown = (await db.doc('configuration/general').get()).get('criticalDays')
+    const config = (await db.doc('configuration/general').get()).data()
+    const { criticalDays, warningDays } = config ?? {}
 
     const token = await getAuth().createCustomToken(`carrier_${carrier.id}`, {
       carrierId: carrier.id,
       formLink: link,
     })
-    return { token, carrierId: carrier.id, ...(typeof criticalDays === 'number' && { criticalDays }) }
+    return {
+      token,
+      carrierId: carrier.id,
+      ...(typeof criticalDays === 'number' && { criticalDays }),
+      ...(typeof warningDays === 'number' && { warningDays }),
+    }
   }
 )

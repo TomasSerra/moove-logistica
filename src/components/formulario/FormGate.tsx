@@ -14,7 +14,7 @@ import { FormCenter, FormShell } from './FormShell'
 interface FormGateProps {
   /** Why the carrier is here, shown under the greeting. */
   purpose: string
-  children: (transportista: Transportista, criticalDays?: number) => ReactNode
+  children: (transportista: Transportista, criticalDays?: number, warningDays?: number) => ReactNode
 }
 
 /** Asks for the ID number, and shows the form once the server has checked it. */
@@ -24,10 +24,10 @@ export function FormGate(props: FormGateProps) {
 }
 
 function Gate({ uniqueLink, purpose, children }: FormGateProps & { uniqueLink: string }) {
-  const [access, setAccess] = useState<{ transportista: Transportista; criticalDays?: number } | null>(null)
+  const [access, setAccess] = useState<{ transportista: Transportista; criticalDays?: number; warningDays?: number } | null>(null)
   const [isBroken, setIsBroken] = useState(false)
 
-  if (access) return children(access.transportista, access.criticalDays)
+  if (access) return children(access.transportista, access.criticalDays, access.warningDays)
 
   return (
     <FormShell>
@@ -44,7 +44,7 @@ function Gate({ uniqueLink, purpose, children }: FormGateProps & { uniqueLink: s
           <IdCheck
             uniqueLink={uniqueLink}
             purpose={purpose}
-            onVerified={(transportista, criticalDays) => setAccess({ transportista, criticalDays })}
+            onVerified={(transportista, criticalDays, warningDays) => setAccess({ transportista, criticalDays, warningDays })}
             onBrokenLink={() => setIsBroken(true)}
           />
         )}
@@ -67,7 +67,7 @@ function IdCheck({
 }: {
   uniqueLink: string
   purpose: string
-  onVerified: (transportista: Transportista, criticalDays?: number) => void
+  onVerified: (transportista: Transportista, criticalDays?: number, warningDays?: number) => void
   onBrokenLink: () => void
 }) {
   const [value, setValue] = useState('')
@@ -90,7 +90,7 @@ function IdCheck({
     const access = await openForm(uniqueLink, typed)
     setIsChecking(false)
 
-    if (access.status === 'open') onVerified(access.transportista, access.criticalDays)
+    if (access.status === 'open') onVerified(access.transportista, access.criticalDays, access.warningDays)
     else if (access.status === 'broken-link') onBrokenLink()
     else {
       setError(ERRORS[access.status])

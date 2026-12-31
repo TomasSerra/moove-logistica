@@ -1,4 +1,5 @@
 import { Timestamp } from 'firebase/firestore'
+import { VEHICLE_PHOTO_SLOTS } from '@/config/vehicles'
 import { DOCUMENTS, type DocumentDefinition } from '@/config/documents'
 import type { Transportista } from '@/types/transportista'
 import { formatDate, getExpirationStatus, type ExpirationStatus } from './date-utils'
@@ -14,7 +15,8 @@ type Reader = (path: string) => unknown
 
 export function isDocumentComplete(definition: DocumentDefinition, read: Reader): boolean {
   if (definition.gallery) {
-    return ((read(definition.gallery.path) as string[] | undefined)?.length ?? 0) > 0
+    return VEHICLE_PHOTO_SLOTS.every(({ path }) => !!read(path)) ||
+      ((read(definition.gallery.path) as string[] | undefined)?.length ?? 0) > 0
   }
   return (
     definition.files.every((file) => !!read(file.path)) &&
