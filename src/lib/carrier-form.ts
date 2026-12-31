@@ -31,3 +31,12 @@ export function isVehicleComplete(carrier: Transportista) {
 export function normalizePlate(value: string) {
   return value.toUpperCase().replace(/[\s-]/g, '')
 }
+
+export const OPTIONAL_FORM_DOCUMENTS = CARRIER_DOCUMENTS.filter(({ section }) => section === 'permits')
+
+export function getRequestedFormDocuments(permits: string | null) {
+  const selected = permits?.split(',')
+  return CARRIER_DOCUMENTS.filter(({ section, key }) =>
+    section !== 'permits' || !selected || selected.includes(key)
+  )
+}

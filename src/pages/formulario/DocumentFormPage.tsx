@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { ArrowRight, PauseCircle } from 'lucide-react'
 import { StateMessage } from '@/components/common/StateMessage'
 import { CarrierSectionEditor, type CarrierSection } from '@/components/formulario/CarrierSectionEditor'
@@ -7,26 +8,29 @@ import { DocumentWizard } from '@/components/formulario/DocumentWizard'
 import { FormGate } from '@/components/formulario/FormGate'
 import type { DocumentDefinition } from '@/config/documents'
 import { Button } from '@/components/ui/button'
-import { CARRIER_DOCUMENTS } from '@/lib/carrier-form'
+import { getRequestedFormDocuments } from '@/lib/carrier-form'
 import { getDocumentStatus, isDocumentComplete, readPath } from '@/lib/documents'
 import type { Transportista } from '@/types/transportista'
 
 export function DocumentFormPage() {
+  const [params] = useSearchParams()
+  const permits = params.get('permisos')
+  const documents = getRequestedFormDocuments(permits)
   return (
     <FormGate purpose="Confirma tu DNI para completar o actualizar tus datos.">
       {(transportista, criticalDays, warningDays) => (
-        <CarrierForm transportista={transportista} criticalDays={criticalDays} warningDays={warningDays} />
+        <CarrierForm key={permits ?? "full"} documents={documents} transportista={transportista} criticalDays={criticalDays} warningDays={warningDays} />
       )}
     </FormGate>
   )
 }
 
-function CarrierForm({ transportista, criticalDays, warningDays }: { transportista: Transportista; criticalDays?: number; warningDays?: number }) {
+function CarrierForm({ documents, transportista, criticalDays, warningDays }: { documents: DocumentDefinition[]; transportista: Transportista; criticalDays?: number; warningDays?: number }) {
   const [carrier, setCarrier] = useState(transportista)
   const [completion, setCompletion] = useState<DocumentDefinition[] | null>(null)
   const [section, setSection] = useState<CarrierSection | null>(null)
   const read = (path: string) => readPath(carrier, path)
-  const pending = CARRIER_DOCUMENTS.filter((document) => !isDocumentComplete(document, read))
+  const pending = documents.filter((document) => !isDocumentComplete(document, read))
 
   useEffect(() => {
     window.scrollTo({ top: 0 })
@@ -55,6 +59,7 @@ function CarrierForm({ transportista, criticalDays, warningDays }: { transportis
   const summary = (updated: Transportista, remaining: DocumentDefinition[]) => (
     <CarrierSummary
       carrier={updated}
+      documents={documents}
       criticalDays={criticalDays}
       warningDays={warningDays}
       onOpen={(selected) => {

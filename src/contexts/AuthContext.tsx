@@ -1,6 +1,4 @@
 import {
-  createContext,
-  useContext,
   useEffect,
   useState,
   type ReactNode,
@@ -9,15 +7,7 @@ import type { User as FirebaseUser } from 'firebase/auth'
 import type { User } from '@/types/configuracion'
 import { subscribeToAuthChanges, getUserData, signOut } from '@/lib/firebase/auth'
 
-interface AuthContextType {
-  user: FirebaseUser | null
-  userData: User | null
-  loading: boolean
-  isAdmin: boolean
-  logout: () => Promise<void>
-}
-
-const AuthContext = createContext<AuthContextType | undefined>(undefined)
+import { AuthContext, type AuthContextType } from './auth-context'
 
 interface AuthProviderProps {
   children: ReactNode
@@ -69,12 +59,4 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
-}
-
-export function useAuth(): AuthContextType {
-  const context = useContext(AuthContext)
-  if (context === undefined) {
-    throw new Error('useAuth must be used within an AuthProvider')
-  }
-  return context
 }

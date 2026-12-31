@@ -1,7 +1,15 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { signIn } from '@/lib/firebase/auth'
 
-export { useAuth } from '@/contexts/AuthContext'
+import { AuthContext } from '@/contexts/auth-context'
+
+export function useAuth() {
+  const context = useContext(AuthContext)
+  if (context === undefined) {
+    throw new Error('useAuth must be used within an AuthProvider')
+  }
+  return context
+}
 
 export function useLogin() {
   const [isLoading, setIsLoading] = useState(false)

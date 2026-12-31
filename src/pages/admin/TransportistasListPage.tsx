@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Check, ChevronRight, Copy, Plus, SearchX, UserPlus, UsersRound } from 'lucide-react'
+import { ChevronRight, Send, Plus, SearchX, UserPlus, UsersRound } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { CarrierStatusBadge } from '@/components/common/CarrierStatusBadge'
 import { LoadError } from '@/components/common/LoadError'
@@ -16,7 +16,7 @@ import { Card } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ROUTES } from '@/config/constants'
 import { DOCUMENTS } from '@/config/documents'
-import { useCopyFormLink } from '@/hooks/useCopyFormLink'
+import { CarrierFormDialog } from '@/components/transportista/CarrierFormDialog'
 import { useTransportistas } from '@/hooks/useTransportistas'
 import { countCompleteDocuments } from '@/lib/documents'
 import { getTransportistaStatus, type TransportistaStatus } from '@/lib/utils'
@@ -26,7 +26,7 @@ type Filter = 'todos' | TransportistaStatus
 
 export function TransportistasListPage() {
   const { data: transportistas, isLoading, refetch } = useTransportistas()
-  const { copiedLink, copyLink } = useCopyFormLink()
+  const [formLink, setFormLink] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<Filter>('todos')
 
@@ -48,20 +48,21 @@ export function TransportistasListPage() {
       (`${t.firstName} ${t.lastName}`.toLowerCase().includes(query) || t.idDocument.number.includes(query))
   )
 
-  const copyButton = (t: Transportista) => (
+  const sendButton = (t: Transportista) => (
     <Button
       variant="ghost"
       size="sm"
-      aria-label={`Copiar link del formulario de ${t.firstName} ${t.lastName}`}
-      onClick={() => void copyLink(t.uniqueLink)}
+      aria-label={`Enviar formulario a ${t.firstName} ${t.lastName}`}
+      onClick={() => setFormLink(t.uniqueLink)}
     >
-      {copiedLink === t.uniqueLink ? <Check className="text-status-valid" /> : <Copy />}
-      <span className="md:max-xl:hidden">Copiar link</span>
+      <Send />
+      <span className="md:max-xl:hidden">Enviar formulario</span>
     </Button>
   )
 
   return (
     <div className="space-y-6">
+      {formLink && <CarrierFormDialog uniqueLink={formLink} onClose={() => setFormLink(null)} />}
       <PageHeader title="Transportistas" description="Sus datos, su estado y el link de su formulario.">
         <Button asChild>
           <Link to={ROUTES.ADMIN_TRANSPORTISTA_NEW} viewTransition>
@@ -148,7 +149,7 @@ export function TransportistasListPage() {
                         </TableCell>
                         <TableCell className="pr-4">
                           <div className="relative z-10 flex items-center justify-end">
-                            {copyButton(t)}
+                            {sendButton(t)}
                             <TransportistaActionsMenu transportista={t} />
                           </div>
                         </TableCell>
@@ -180,7 +181,7 @@ export function TransportistasListPage() {
                       <div className="flex items-center justify-between border-t border-border/60 py-1 pl-4 pr-1.5">
                         <DocumentCount transportista={t} />
                         <div className="relative z-10 flex items-center">
-                          {copyButton(t)}
+                          {sendButton(t)}
                           <TransportistaActionsMenu transportista={t} />
                         </div>
                       </div>

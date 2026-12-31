@@ -4,8 +4,8 @@ import { ExpirationBadge } from '@/components/common/ExpirationBadge'
 import { IconTile } from '@/components/common/IconTile'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { SECTIONS } from '@/config/documents'
-import { CARRIER_DOCUMENTS, isAddressComplete, isVehicleComplete } from '@/lib/carrier-form'
+import { SECTIONS, type DocumentDefinition } from '@/config/documents'
+import { isAddressComplete, isVehicleComplete } from '@/lib/carrier-form'
 import { formatDate } from '@/lib/date-utils'
 import { getDocumentStatus, getExpiration, isDocumentComplete, readPath } from '@/lib/documents'
 import type { Transportista } from '@/types/transportista'
@@ -14,15 +14,16 @@ import { FormShell } from './FormShell'
 
 interface Props {
   carrier: Transportista
+  documents: DocumentDefinition[]
   criticalDays?: number
   warningDays?: number
   onOpen: (section: CarrierSection) => void
   onComplete?: () => void
 }
 
-export function CarrierSummary({ carrier, criticalDays, warningDays, onOpen, onComplete }: Props) {
+export function CarrierSummary({ carrier, documents, criticalDays, warningDays, onOpen, onComplete }: Props) {
   const read = (path: string) => readPath(carrier, path)
-  const notices = CARRIER_DOCUMENTS.flatMap((document) => {
+  const notices = documents.flatMap((document) => {
     const status = getDocumentStatus(document, read, warningDays, criticalDays)
     const date = getExpiration(document, read)
     return status && status !== 'valid' && date ? [{ document, status, date }] : []
@@ -54,13 +55,14 @@ export function CarrierSummary({ carrier, criticalDays, warningDays, onOpen, onC
           </section>
         )}
         {SECTIONS.map(({ key, label }) => {
-          const rows = CARRIER_DOCUMENTS.filter((document) => document.section === key).map((document) => {
+          const rows = documents.filter((document) => document.section === key).map((document) => {
             const date = getExpiration(document, read)
             const detail = !isDocumentComplete(document, read) ? 'Pendiente de completar' : date ? `Vence el ${formatDate(date)}` : undefined
             return { label: document.label, icon: document.icon, section: document as CarrierSection, detail }
           })
           if (key === 'driver') rows.unshift({ label: 'Domicilio', icon: MapPin, section: 'address', detail: isAddressComplete(carrier.address) ? carrier.address?.locality : 'Pendiente de completar' })
           if (key === 'vehicle') rows.unshift({ label: 'Datos y fotos del vehículo', icon: Truck, section: 'vehicle', detail: isVehicleComplete(carrier) ? carrier.vehicle?.plate : 'Pendiente de completar' })
+          if (rows.length === 0) return null
           return (
             <section key={key} aria-labelledby={`carrier-section-${key}`}>
               <h2 id={`carrier-section-${key}`} className="mb-2 font-semibold">{label}</h2>

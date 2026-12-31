@@ -1,5 +1,5 @@
 import { useState, type ComponentProps, type ComponentType, type ReactNode } from 'react'
-import { Check, Copy, FileDown, IdCard, Phone, UserX } from 'lucide-react'
+import { Send, FileDown, IdCard, Phone, UserX } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { CarrierPdfDialog } from '@/components/transportista/CarrierPdfDialog'
 import { TransportistaActionsMenu } from '@/components/transportista/TransportistaActionsMenu'
@@ -22,7 +22,7 @@ import { ROUTES } from '@/config/constants'
 import { DOCUMENTS, SECTIONS } from '@/config/documents'
 import { useCarrierPdf } from '@/hooks/useCarrierPdf'
 import { useConfiguration } from '@/hooks/useConfiguracion'
-import { useCopyFormLink } from '@/hooks/useCopyFormLink'
+import { CarrierFormDialog } from '@/components/transportista/CarrierFormDialog'
 import { useDocumentAutosave, type DocumentAutosave } from '@/hooks/useDocumentAutosave'
 import { useTransportista } from '@/hooks/useTransportistas'
 import { formatDate } from '@/lib/date-utils'
@@ -70,7 +70,7 @@ export function TransportistaDetallePage() {
 function CarrierDetail({ transportista }: { transportista: Transportista }) {
   const autosave = useDocumentAutosave(transportista)
   const { data: config } = useConfiguration()
-  const { copiedLink, copyLink } = useCopyFormLink()
+  const [formLink, setFormLink] = useState<string | null>(null)
   const { isGenerating, downloadCarrierPdf } = useCarrierPdf()
   const [pdfOpen, setPdfOpen] = useState(false)
 
@@ -133,13 +133,15 @@ function CarrierDetail({ transportista }: { transportista: Transportista }) {
               <FileDown />
               Descargar PDF
             </Button>
-            <Button onClick={() => void copyLink(transportista.uniqueLink)}>
-              {copiedLink ? <Check /> : <Copy />}
-              {copiedLink ? 'Link copiado' : 'Copiar link'}
+            <Button onClick={() => setFormLink(transportista.uniqueLink)}>
+              <Send />
+              Enviar formulario
             </Button>
           </div>
         </div>
       </Card>
+
+      {formLink && <CarrierFormDialog uniqueLink={formLink} onClose={() => setFormLink(null)} />}
 
       {pdfOpen && (
         <CarrierPdfDialog
@@ -215,9 +217,9 @@ function CarrierDetail({ transportista }: { transportista: Transportista }) {
                   {window.location.origin}/form/{transportista.uniqueLink}
                 </p>
               </div>
-              <Button variant="secondary" className="shrink-0" onClick={() => void copyLink(transportista.uniqueLink)}>
-                {copiedLink ? <Check /> : <Copy />}
-                {copiedLink ? 'Link copiado' : 'Copiar link'}
+              <Button variant="secondary" className="shrink-0" onClick={() => setFormLink(transportista.uniqueLink)}>
+                <Send />
+                Enviar formulario
               </Button>
             </div>
             <dl className="grid gap-5 p-5 sm:grid-cols-2 sm:p-6">
